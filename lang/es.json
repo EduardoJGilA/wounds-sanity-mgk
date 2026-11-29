@@ -1,0 +1,153 @@
+{
+ "WSM": {
+  "Apply": "Aplicar",
+  "Roll": "Tirar",
+  "Save": "Guardar",
+  "Nothing": "Nada",
+  "Treat": "Tratar / quitar",
+  "Bleeding": "Sangrado",
+  "BleedingText": "Sangras 1d8 + bono de competencia por ronda hasta que te traten (Medicina CD 15 con kit, o cualquier curación mágica).",
+  "Brutal": "golpe brutal (−2)",
+  "Crit": "Crítico",
+  "Crossed": "Cruza {T}",
+  "Cure": "Cura",
+  "Cured": "{name}: se quita «{effect}».",
+  "Damage": "Daño",
+  "Dominant": "lado hábil",
+  "Offhand": "lado no hábil",
+  "Episode": {
+   "temporal": "Episodio temporal",
+   "indefinite": "Episodio indefinido"
+  },
+  "Event": {
+   "minor": "Leve",
+   "moderate": "Moderado",
+   "strong": "Fuerte",
+   "severe": "Severo",
+   "extreme": "Extremo"
+  },
+  "EventLevel": "Nivel del evento",
+  "EventTitle": "Evento de cordura",
+  "FolderName": "Heridas y Cordura",
+  "Grav": {
+   "minor": "leve",
+   "strong": "fuerte",
+   "major": "grande"
+  },
+  "GravText": {
+   "phobias": {
+    "minor": "Solo rol: lo evitas si puedes.",
+    "strong": "Desventaja en pruebas y ataques mientras esté presente.",
+    "major": "Desventaja en pruebas y ataques mientras esté presente; al verlo, salvación de SAB CD 13 o pierdes tu acción ese turno. No se va hasta que se trate."
+   },
+   "manias": {
+    "minor": "Solo rol: lo haces cuando puedes.",
+    "strong": "Cuando tengas ocasión, salvación de SAB CD 13 o cedes y gastas tu acción en ello.",
+    "major": "Cuando tengas ocasión, salvación de SAB CD 13 con desventaja o cedes y gastas tu acción en ello. No se va hasta que se trate."
+   }
+  },
+  "Greater": "Restauración mayor",
+  "GreaterSanity": "Recuperar cordura (+{n})",
+  "Horror": "Tipo de horror (opcional)",
+  "HorrorHint": "cadáveres, no muertos, sangre…",
+  "HpNote": {
+   "half": "Recuerda: el hechizo solo cura la mitad de PG.",
+   "none": "Recuerda: el hechizo no cura PG."
+  },
+  "Injuries": "Heridas",
+  "InjuryTable": "Lesiones",
+  "InjuryTitle": "Lesión de {name}",
+  "Key": {
+   "injury.acid": "Lesiones: Ácido",
+   "injury.bludgeoning": "Lesiones: Contundente",
+   "injury.cold": "Lesiones: Frío",
+   "injury.fire": "Lesiones: Fuego",
+   "injury.force": "Lesiones: Fuerza",
+   "injury.lightning": "Lesiones: Relámpago",
+   "injury.necrotic": "Lesiones: Necrótico",
+   "injury.piercing": "Lesiones: Perforante",
+   "injury.poison": "Lesiones: Veneno",
+   "injury.psychic": "Lesiones: Psíquico",
+   "injury.radiant": "Lesiones: Radiante",
+   "injury.slashing": "Lesiones: Cortante",
+   "injury.thunder": "Lesiones: Trueno",
+   "phobias": "Fobias",
+   "manias": "Manías",
+   "episodes": "Episodios de locura",
+   "zone": "Zona del cuerpo",
+   "head": "Cabeza"
+  },
+  "Known": "Horrores conocidos",
+  "KnownAdv": "horror conocido: ventaja",
+  "KnownHint": "separados por comas",
+  "Level": {
+   "sane": "Cuerdo",
+   "uneasy": "Inquieto",
+   "troubled": "Turbado",
+   "hallucinating": "Alucinado",
+   "lost": "Perdido",
+   "eroded": "Mente erosionada",
+   "mad": "Locura total"
+  },
+  "LimbHurt": "Herido",
+  "LimbLost": "Perdido",
+  "Limit": "Al límite",
+  "LimitText": "Cordura 20 o menos: desventaja en salvaciones contra miedo.",
+  "Mad": "{name} llega a cordura 0: el DM toma el control del personaje hasta que reciba tratamiento.",
+  "Manual": "ajuste manual",
+  "ManualHint": "No se pudo saber el tipo de daño. Elige la tabla:",
+  "ManualTitle": "{name} cae a 0 PG",
+  "MaxDown": "La cordura máxima baja a {max}.",
+  "Milestone": "Hito",
+  "Mind": "Mente",
+  "NewKnown": "Nuevo horror conocido: {horror} (ventaja en adelante).",
+  "NoGM": "No hay un DM conectado.",
+  "NoLoss": "{name} resiste: no pierde cordura.",
+  "NoTable": "No hay tabla para «{key}». Revisa Configuración → Heridas y Cordura → Tablas.",
+  "NoTargets": "Selecciona tokens o asigna personajes a jugadores.",
+  "ReasonCritical": "lesión crítica",
+  "ReasonLimb": "miembro u ojo perdido",
+  "Relief": "Alivio",
+  "ReliefHint": "Cerveza, cigarro, compañía… +{n}, una vez por descanso largo.",
+  "ReliefUsed": "El alivio ya se usó en este descanso largo.",
+  "Rest": "descanso largo",
+  "SanChange": "{name}: cordura {from} → {to} (máx. {max})",
+  "Sanity": "Cordura",
+  "SanSave": "Salvación de cordura",
+  "Scar": "Cicatriz",
+  "ScarHorrible": "Cicatriz horrible",
+  "ScarText": "Sin efecto.",
+  "SpellCure": "Curar heridas de {name}",
+  "SpellCureHint": "{spell} (nivel {level}) puede quitar una de estas:",
+  "TablesCreated": "Heridas y Cordura: tablas creadas en la carpeta «Heridas y Cordura».",
+  "Targets": "Personajes",
+  "Therapy": "Terapia",
+  "TablesConfig": "Tablas de Heridas y Cordura",
+  "TablesConfigBtn": "Elegir tablas",
+  "TablesHint": "Elige qué tabla aleatoria usa cada cosa. Puedes duplicar las tablas por defecto y editarlas. Marcadores reconocidos en el texto: [Cura: Leve/Media/Grave/Crítica/Permanente], [Estados: …], [Miembro: 1dN], [Cicatriz: 1dN], [Cicatriz horrible: 1dN|segura], [Tabla: clave fórmula], [Hechizo: id], [Agotamiento: N], [Enfermedad], [Duración: 1d4 horas].",
+  "Recreate": "Crear tablas por defecto",
+  "Set": {
+   "injuryTargets": {
+    "n": "Tirar lesiones al caer a 0 PG",
+    "h": "A quién se le tira lesión al bajar a 0 PG.",
+    "pc": "Solo personajes",
+    "all": "Personajes y PNJ",
+    "none": "Nadie (solo cordura)"
+   },
+   "manualPrompt": {
+    "n": "Preguntar el tipo de daño si no se sabe",
+    "h": "Si los PG bajan a 0 sin tipo de daño (edición manual), el DM elige la tabla."
+   },
+   "lossTable": {
+    "n": "Pérdida de cordura (fallo/éxito/CD)",
+    "h": "Leve;Moderado;Fuerte;Severo;Extremo. Ej.: 1/0/10;3/1/12;5/2/14;10/5/16;20/10/18"
+   },
+   "recovery": {
+    "n": "Recuperación (descanso;alivio;hito;terapia;restauración mayor)",
+    "h": "Ej.: 1;1;5;3;10. El descanso cuenta una vez entre hitos."
+   }
+  },
+  "Phobia": "Fobia",
+  "Mania": "Manía"
+ }
+}

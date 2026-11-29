@@ -1,0 +1,16 @@
+<div class="wsm-tables">
+  <p class="hint">{{localize "WSM.TablesHint"}}</p>
+  {{#each rows}}
+  <div class="form-group">
+    <label>{{label}}</label>
+    <select name="t.{{key}}">
+      <option value="">—</option>
+      {{#each options}}<option value="{{uuid}}" {{#if sel}}selected{{/if}}>{{name}}</option>{{/each}}
+    </select>
+  </div>
+  {{/each}}
+  <footer class="form-footer">
+    <button type="button" data-action="recreate"><i class="fa-solid fa-rotate"></i> {{localize "WSM.Recreate"}}</button>
+    <button type="submit"><i class="fa-solid fa-save"></i> {{localize "WSM.Save"}}</button>
+  </footer>
+</div>
