@@ -18,6 +18,7 @@ export function createConfigAppClass({ ID, TABLE_KEYS, t, getRules, getLang, get
       actions: {
         switchTab: WsmConfigApp.#onSwitchTab,
         recreate: WsmConfigApp.#onRecreate,
+        openWebEditor: WsmConfigApp.#onOpenWebEditor,
         editTable: WsmConfigApp.#onEditTable,
         openSheet: WsmConfigApp.#onOpenSheet,
         addRow: WsmConfigApp.#onAddRow,
@@ -260,6 +261,35 @@ export function createConfigAppClass({ ID, TABLE_KEYS, t, getRules, getLang, get
       this.draftEditor = null;
       this.selectedTableUuid = '';
       this.render();
+    }
+
+    static async #onOpenWebEditor() {
+      this.#captureFormState();
+      const inputEl = this.element.querySelector('input[name="rules.studioUrl"]');
+      let raw = (inputEl?.value ?? this.draftRules?.studioUrl ?? getRules().studioUrl ?? '').trim();
+      if (!raw) {
+        const entered = await DialogV2.prompt({
+          window: { title: t('UI.openWebEditor'), icon: 'fa-solid fa-up-right-from-square' },
+          content: `<p>${t('UI.studioUrlPrompt')}</p><input type="url" name="url" placeholder="${t('UI.studioUrlPlaceholder')}" autofocus>`,
+          ok: { label: t('UI.openWebEditor'), callback: (ev, btn) => btn.form.elements.url.value.trim() },
+          rejectClose: false
+        });
+        if (!entered) return;
+        raw = entered;
+      }
+      let safeUrl = '';
+      try {
+        const u = new URL(raw);
+        if (u.protocol === 'http:' || u.protocol === 'https:') safeUrl = u.href;
+      } catch { /* invalid */ }
+      if (!safeUrl) return ui.notifications.warn(t('UI.studioUrlInvalid'));
+      if (game.user.isGM && safeUrl !== getRules().studioUrl) {
+        const next = normalizeRules({ ...(this.draftRules ?? getRules()), studioUrl: safeUrl });
+        await game.settings.set(ID, 'rules', next);
+        this.draftRules = next;
+        if (inputEl) inputEl.value = safeUrl;
+      }
+      window.open(safeUrl, '_blank', 'noopener,noreferrer');
     }
 
     static #onEditTable(ev, target) {

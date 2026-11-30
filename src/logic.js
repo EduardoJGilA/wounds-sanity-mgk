@@ -51,6 +51,7 @@ export const DEFAULT_LOSS = [
 export const DEFAULT_RECOVERY = { rest: 1, relief: 1, milestone: 5, therapy: 3, greater: 10 };
 export const DEFAULT_RULES = {
   language: 'en', // 'en' | 'es' | 'auto'
+  studioUrl: 'https://codex.mgkysm.dpdns.org/wounds-sanity',
   woundsEnabled: true,
   injuryTargets: 'pc', // 'pc' | 'all' | 'none'
   playerRollsInjury: true,
@@ -94,8 +95,21 @@ export function normalizeRules(raw = {}) {
     : typeof r.thresholds === 'string' ? r.thresholds.split(/[,;\s]+/).filter(Boolean).map(Number)
     : DEFAULT_RULES.thresholds;
   const thresholds = [...new Set(thrRaw.map(Number).filter(n => Number.isFinite(n) && n >= 1 && n <= 99).map(Math.trunc))].sort((a, b) => b - a);
+  let studioUrl = DEFAULT_RULES.studioUrl;
+  if (typeof r.studioUrl === 'string') {
+    const trimmed = r.studioUrl.trim();
+    if (!trimmed) {
+      studioUrl = DEFAULT_RULES.studioUrl;
+    } else {
+      try {
+        const u = new URL(trimmed);
+        if (u.protocol === 'http:' || u.protocol === 'https:') studioUrl = u.href;
+      } catch { /* fallback to default */ }
+    }
+  }
   return {
     language: ['en', 'es', 'auto'].includes(r.language) ? r.language : DEFAULT_RULES.language,
+    studioUrl,
     woundsEnabled: r.woundsEnabled !== undefined ? !!r.woundsEnabled : DEFAULT_RULES.woundsEnabled,
     injuryTargets: ['pc', 'all', 'none'].includes(r.injuryTargets) ? r.injuryTargets : DEFAULT_RULES.injuryTargets,
     playerRollsInjury: r.playerRollsInjury !== undefined ? !!r.playerRollsInjury : DEFAULT_RULES.playerRollsInjury,

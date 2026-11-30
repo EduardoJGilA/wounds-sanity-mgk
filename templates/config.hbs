@@ -177,6 +177,14 @@
     <section class="wsm-pane {{#if isTables}}active{{/if}}" data-pane="tables">
       <p class="hint">{{wsmT "UI.tablesHint"}}</p>
 
+      <div class="wsm-studio-bar">
+        <label>{{wsmT "UI.studioUrl"}}</label>
+        <input type="url" name="rules.studioUrl" value="{{rules.studioUrl}}" placeholder="{{wsmT "UI.studioUrlPlaceholder"}}">
+        <button type="button" data-action="openWebEditor">
+          <i class="fa-solid fa-up-right-from-square"></i> {{wsmT "UI.openWebEditor"}}
+        </button>
+      </div>
+
       <div class="wsm-recreate-bar">
         <label>{{wsmT "UI.defaultLang"}}</label>
         <select name="defaultLang" data-wsm-lang>
@@ -218,6 +226,9 @@
           <option value="{{uuid}}" {{#if selected}}selected{{/if}}>{{name}}</option>
           {{/each}}
         </select>
+        <button type="button" data-action="openWebEditor">
+          <i class="fa-solid fa-up-right-from-square"></i> {{wsmT "UI.openWebEditor"}}
+        </button>
       </div>
 
       {{#if editor}}

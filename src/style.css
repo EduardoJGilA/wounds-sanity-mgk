@@ -342,8 +342,8 @@
 .wsm-loss-table th, .wsm-loss-table td { padding: 0.25rem 0.35rem; text-align: left; }
 .wsm-loss-table input { width: 100%; text-align: center; font-variant-numeric: tabular-nums; }
 
-.wsm-recreate-bar, .wsm-editor-bar { display: flex; align-items: center; gap: 0.5rem; margin-bottom: 0.65rem; flex-wrap: wrap; }
-.wsm-recreate-bar select, .wsm-editor-bar select { flex: 1; min-width: 140px; }
+.wsm-studio-bar, .wsm-recreate-bar, .wsm-editor-bar { display: flex; align-items: center; gap: 0.5rem; margin-bottom: 0.65rem; flex-wrap: wrap; }
+.wsm-studio-bar input, .wsm-recreate-bar select, .wsm-editor-bar select { flex: 1; min-width: 160px; }
 .wsm-table-list { display: flex; flex-direction: column; gap: 0.35rem; }
 .wsm-table-row { display: grid; grid-template-columns: minmax(140px, 1.1fr) minmax(160px, 1.5fr) auto auto; align-items: center; gap: 0.35rem; }
 .wsm-icon-btn {
