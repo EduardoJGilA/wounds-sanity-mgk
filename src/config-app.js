@@ -4,9 +4,9 @@ import {
 } from './logic.js';
 
 const { ApplicationV2, HandlebarsApplicationMixin, DialogV2 } = foundry.applications.api;
-const MAX_IMPORT_BYTES = 512 * 1024;
+const MAX_IMPORT_BYTES = 2 * 1024 * 1024;
 
-export function createConfigAppClass({ ID, TABLE_KEYS, t, getRules, getTable, createDefaultTables }) {
+export function createConfigAppClass({ ID, TABLE_KEYS, t, getRules, getLang, getTable, createDefaultTables, exportTablesBundle, importTablesBundle }) {
   return class WsmConfigApp extends HandlebarsApplicationMixin(ApplicationV2) {
     static DEFAULT_OPTIONS = {
       id: `${ID}-config`,
@@ -41,7 +41,7 @@ export function createConfigAppClass({ ID, TABLE_KEYS, t, getRules, getTable, cr
     defaultLang = null;
 
     #lang() {
-      return this.defaultLang ?? (game.i18n.lang === 'es' ? 'es' : 'en');
+      return this.defaultLang ?? getLang();
     }
 
     #eventLevelOptions(current) {
@@ -171,6 +171,9 @@ export function createConfigAppClass({ ID, TABLE_KEYS, t, getRules, getTable, cr
         isTables: this.activeTab === 'tables',
         isEditor: this.activeTab === 'editor',
         rules,
+        isModLangEn: rules.language === 'en',
+        isModLangEs: rules.language === 'es',
+        isModLangAuto: rules.language === 'auto',
         thresholdsText: rules.thresholds.join(', '),
         targetOptions: [
           { value: 'pc', label: t('UI.injuryTargetsPc'), selected: rules.injuryTargets === 'pc' },
@@ -200,6 +203,19 @@ export function createConfigAppClass({ ID, TABLE_KEYS, t, getRules, getTable, cr
         this.selectedTableUuid = sel.value;
         this.draftEditor = this.#loadEditorFromTable(this.selectedTableUuid);
         this.render();
+      });
+      const modLang = this.element.querySelector('[data-wsm-module-lang]');
+      modLang?.addEventListener('change', async () => {
+        this.#captureFormState();
+        const nextLang = modLang.value;
+        this.draftRules = normalizeRules({ ...(this.draftRules ?? getRules()), language: nextLang });
+        if (game.user.isGM) {
+          await game.settings.set(ID, 'rules', normalizeRules({ ...getRules(), language: nextLang }));
+        }
+        this.render();
+        for (const app of foundry.applications.instances.values()) {
+          if (app.document?.documentName === 'Actor') app.render();
+        }
       });
     }
 
@@ -295,7 +311,7 @@ export function createConfigAppClass({ ID, TABLE_KEYS, t, getRules, getTable, cr
       const ed = this.draftEditor;
       const tb = ed?.uuid ? fromUuidSync(ed.uuid) : null;
       if (!tb) return ui.notifications.warn(t('TableNotFound'));
-      const lang = game.i18n.lang === 'es' ? 'es' : 'en';
+      const lang = getLang();
       const esc = s => String(s ?? '').replace(/[&<>"]/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' })[c]);
       const docs = ed.rows.map(r => {
         const lo = Math.min(r.lo, r.hi), hi = Math.max(r.lo, r.hi);
@@ -348,12 +364,16 @@ export function createConfigAppClass({ ID, TABLE_KEYS, t, getRules, getTable, cr
 
     static #onExportConfig() {
       this.#captureFormState();
-      const payload = JSON.stringify({ rules: this.draftRules ?? getRules() }, null, 2);
+      const payload = JSON.stringify({
+        version: 2,
+        rules: this.draftRules ?? getRules(),
+        tables: exportTablesBundle()
+      }, null, 2);
       const blob = new Blob([payload], { type: 'application/json' });
       const url = URL.createObjectURL(blob);
       const a = document.createElement('a');
       a.href = url;
-      a.download = `${ID}-config.json`;
+      a.download = `${ID}-bundle.json`;
       a.click();
       URL.revokeObjectURL(url);
       ui.notifications.info(t('ConfigExported'));
@@ -368,10 +388,19 @@ export function createConfigAppClass({ ID, TABLE_KEYS, t, getRules, getTable, cr
         if (!file || file.size > MAX_IMPORT_BYTES) return ui.notifications.error(t('ConfigImportError'));
         try {
           const parsed = JSON.parse(await file.text());
-          const src = parsed?.rules && typeof parsed.rules === 'object' ? parsed.rules : parsed;
-          if (!src || typeof src !== 'object') throw new Error('invalid');
-          this.draftRules = normalizeRules(src);
-          ui.notifications.info(t('ConfigImported'));
+          const src = parsed?.rules && typeof parsed.rules === 'object' ? parsed.rules : (!parsed?.tables ? parsed : null);
+          if (src && typeof src === 'object') {
+            this.draftRules = normalizeRules(src);
+            ui.notifications.info(t('ConfigImported'));
+          }
+          if (parsed?.tables && typeof parsed.tables === 'object' && game.user.isGM) {
+            const count = await importTablesBundle(parsed.tables);
+            this.draftTables = null;
+            this.draftEditor = null;
+            ui.notifications.info(t('TablesImported', { n: count }));
+          } else if (!src) {
+            throw new Error('invalid');
+          }
           this.render();
         } catch {
           ui.notifications.error(t('ConfigImportError'));

@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict';
 import fs from 'node:fs';
 import {
-  DEFAULT_RULES, parseTags, formatTags, clean, chance, injuryRoll, spellKind,
+  DEFAULT_RULES, parseTags, formatTags, clean, extractDuration, formatRemainingTime, chance, injuryRoll, pickDamageType, spellKind,
   canCure, hpNote, levelKey, crossed, gravity, parseLoss, parseRecovery,
   knownAdv, applySanity, tierRank, tierKey, normalizeRules, parseChatCommand
 } from './src/logic.js';
@@ -142,5 +142,31 @@ assert.deepEqual(parseChatCommand('/herida cortante'), { cmd: 'wound', type: 'sl
 assert.deepEqual(parseChatCommand('/sanity help'), { cmd: 'help' });
 assert.equal(parseChatCommand('hello /therapy'), null);
 assert.equal(parseChatCommand('/unknown'), null);
+
+// Duration extraction & accented spell matching
+assert.deepEqual(extractDuration('Lasts 1d6 days. Disadvantage on CON saves.'), { formula: '1d6', unit: 'days' });
+assert.deepEqual(extractDuration('Sin magia: 2d10 días de descanso.'), { formula: '2d10', unit: 'days' });
+assert.deepEqual(extractDuration('Dura 4d12 horas.'), { formula: '4d12', unit: 'hours' });
+assert.deepEqual(extractDuration('Aturdido 2d6 rondas.'), { formula: '2d6', unit: 'rounds' });
+assert.deepEqual(extractDuration('Warm up for 1d10 minutes.'), { formula: '1d10', unit: 'minutes' });
+assert.equal(extractDuration('Deals 1d4 damage; 1 in 1d8 scar.'), null);
+assert.equal(spellKind('Curación'), 'heal');
+assert.ok(canCure({ kind: null, identifier: '', name: 'Calmar emociones' }, inj('Grave', { spells: ['calm-emotions', 'calmar-emociones'] })));
+assert.equal(normalizeRules({ autoCureSpell: false }).autoCureSpell, false);
+assert.equal(normalizeRules({}).autoCureSpell, true);
+assert.equal(normalizeRules({}).language, 'en');
+assert.equal(normalizeRules({ language: 'es' }).language, 'es');
+assert.equal(normalizeRules({ language: 'fr' }).language, 'en');
+assert.deepEqual(formatRemainingTime(86400 * 3), { value: 3, unit: 'days' });
+assert.deepEqual(formatRemainingTime(3600 * 5), { value: 5, unit: 'hours' });
+assert.deepEqual(formatRemainingTime(120), { value: 2, unit: 'minutes' });
+assert.equal(formatRemainingTime(0), null);
+assert.deepEqual(formatRemainingTime(72000 * 2, { minute: 60, hour: 3600, day: 72000 }), { value: 2, unit: 'days' });
+
+// Damage type picking: takes the last positive valid damage type
+const DMG_TEST = ['acid', 'bludgeoning', 'cold', 'fire', 'force', 'lightning', 'necrotic', 'piercing', 'poison', 'psychic', 'radiant', 'slashing', 'thunder'];
+assert.equal(pickDamageType([{ type: 'slashing', value: 12 }, { type: 'fire', value: 4 }], DMG_TEST), 'fire');
+assert.equal(pickDamageType([{ type: 'slashing', value: 10 }, { type: 'fire', value: 0 }], DMG_TEST), 'slashing');
+assert.equal(pickDamageType([{ type: 'healing', value: 10 }], DMG_TEST), null);
 
 console.log('ok');

@@ -16,9 +16,81 @@
   font-variant-numeric: tabular-nums;
   cursor: pointer;
 }
-.wsm-san-badge[data-wsm-tone="mid"] .wsm-san-val { color: var(--color-level-warning, #b7791f); }
-.wsm-san-badge[data-wsm-tone="low"] .wsm-san-val { color: #c05621; }
-.wsm-san-badge[data-wsm-tone="critical"] .wsm-san-val { color: var(--color-level-error, #b91c1c); }
+.wsm-san-badge[data-wsm-tone="mid"] .wsm-san-val,
+.wsm-tidy-san[data-wsm-tone="mid"] .wsm-san-val,
+.wsm-classic-san[data-wsm-tone="mid"] .wsm-san-val { color: var(--color-level-warning, #d69e2e); }
+.wsm-san-badge[data-wsm-tone="low"] .wsm-san-val,
+.wsm-tidy-san[data-wsm-tone="low"] .wsm-san-val,
+.wsm-classic-san[data-wsm-tone="low"] .wsm-san-val { color: #dd6b20; }
+.wsm-san-badge[data-wsm-tone="critical"] .wsm-san-val,
+.wsm-tidy-san[data-wsm-tone="critical"] .wsm-san-val,
+.wsm-classic-san[data-wsm-tone="critical"] .wsm-san-val { color: var(--color-level-error, #e53e3e); }
+
+.wsm-hidden-native-san { display: none !important; }
+
+/* Tidy5e Classic native SAN column (uses Tidy5e .block-title / .block-score / .ability-modifiers) */
+.wsm-classic-san {
+  cursor: pointer;
+  transition-property: transform;
+  transition-duration: 120ms;
+  transition-timing-function: cubic-bezier(0.2, 0, 0, 1);
+}
+.wsm-classic-san:active { transform: scale(0.96); }
+.wsm-classic-title { border: none !important; cursor: pointer; }
+.wsm-classic-title:hover { color: var(--t5e-primary-accent-color, var(--dnd5e-color-gold, #c95)); }
+.wsm-classic-score { display: flex; justify-content: center; cursor: pointer; }
+.wsm-classic-score > span { font-variant-numeric: tabular-nums; display: block; line-height: 1; }
+.wsm-classic-input {
+  width: 100%;
+  background: transparent;
+  border: 1px solid transparent;
+  font-variant-numeric: tabular-nums;
+}
+.wsm-classic-input:focus { border-color: var(--t5e-primary-accent-color, var(--dnd5e-color-gold, #c95)); }
+.wsm-classic-pill {
+  justify-content: center !important;
+  padding: 1px 0 !important;
+  cursor: pointer;
+}
+.wsm-classic-max {
+  font-size: 0.72rem;
+  font-variant-numeric: tabular-nums;
+  opacity: 0.75;
+  line-height: 1.15;
+}
+.wsm-classic-state {
+  position: absolute;
+  bottom: -0.95rem;
+  left: 50%;
+  transform: translateX(-50%);
+  font-size: 0.625rem;
+  line-height: 0.75rem;
+  white-space: nowrap;
+  opacity: 0.7;
+  pointer-events: none;
+}
+
+/* Tidy5e Quadrone native SAN ability card */
+.wsm-tidy-san {
+  cursor: pointer;
+  align-items: center;
+  text-align: center;
+  transition-property: transform;
+  transition-duration: 120ms;
+  transition-timing-function: cubic-bezier(0.2, 0, 0, 1);
+}
+.wsm-tidy-san:active { transform: scale(0.96); }
+.wsm-tidy-btn {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 2px;
+  cursor: pointer;
+}
+.wsm-tidy-san .wsm-san-val,
+.wsm-tidy-san .wsm-san-score { font-variant-numeric: tabular-nums; }
+.wsm-tidy-lvl { font-size: 11px; opacity: 0.78; white-space: nowrap; }
+.wsm-tidy-input { width: 3rem; text-align: center; font-variant-numeric: tabular-nums; }
 
 /* Fallback compact stat tile (Tidy5e / NPC / custom sheets) */
 .wsm-san-tile {
@@ -187,10 +259,12 @@
   border: 1px solid var(--color-border-light-2, rgba(128, 128, 128, 0.35));
   background: rgba(128, 128, 128, 0.12);
 }
-.wsm-chat-sanity .wsm-chat-badge {
+.wsm-chat-sanity .wsm-chat-badge,
+.wsm-chat-wound .wsm-chat-badge {
   border-color: rgba(185, 28, 28, 0.35);
   background: rgba(185, 28, 28, 0.1);
 }
+.wsm-chat-wound .wsm-chat-head > i { color: #b91c1c; }
 .wsm-chat-desc {
   margin: 0;
   font-size: var(--font-size-12, 12px);
@@ -236,7 +310,10 @@
 /* ---------- Config & Table Editor AppV2 ---------- */
 .wsm-config-window .window-content { padding: 0; display: flex; flex-direction: column; overflow: hidden; }
 .wsm-config { display: flex; flex-direction: column; height: 100%; min-height: 0; }
-.wsm-tabs { display: flex; gap: 0.25rem; padding: 0.5rem 0.75rem 0; border-bottom: 1px solid var(--color-border-light-2, rgba(128, 128, 128, 0.35)); flex-shrink: 0; }
+.wsm-topbar { display: flex; align-items: flex-end; gap: 0.5rem; padding: 0.5rem 0.75rem 0; border-bottom: 1px solid var(--color-border-light-2, rgba(128, 128, 128, 0.35)); flex-shrink: 0; }
+.wsm-tabs { display: flex; gap: 0.25rem; flex: 1; }
+.wsm-lang-pick { display: inline-flex; align-items: center; gap: 0.3rem; padding-bottom: 0.35rem; flex-shrink: 0; }
+.wsm-lang-pick select { height: 28px; font-size: var(--font-size-12, 12px); }
 .wsm-tab {
   flex: 1;
   display: inline-flex;

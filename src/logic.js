@@ -50,8 +50,11 @@ export const DEFAULT_LOSS = [
 ];
 export const DEFAULT_RECOVERY = { rest: 1, relief: 1, milestone: 5, therapy: 3, greater: 10 };
 export const DEFAULT_RULES = {
+  language: 'en', // 'en' | 'es' | 'auto'
   woundsEnabled: true,
   injuryTargets: 'pc', // 'pc' | 'all' | 'none'
+  playerRollsInjury: true,
+  autoCureSpell: true,
   manualPrompt: true,
   critDisadvantage: true,
   brutalThresholdPct: 50,
@@ -92,8 +95,11 @@ export function normalizeRules(raw = {}) {
     : DEFAULT_RULES.thresholds;
   const thresholds = [...new Set(thrRaw.map(Number).filter(n => Number.isFinite(n) && n >= 1 && n <= 99).map(Math.trunc))].sort((a, b) => b - a);
   return {
+    language: ['en', 'es', 'auto'].includes(r.language) ? r.language : DEFAULT_RULES.language,
     woundsEnabled: r.woundsEnabled !== undefined ? !!r.woundsEnabled : DEFAULT_RULES.woundsEnabled,
     injuryTargets: ['pc', 'all', 'none'].includes(r.injuryTargets) ? r.injuryTargets : DEFAULT_RULES.injuryTargets,
+    playerRollsInjury: r.playerRollsInjury !== undefined ? !!r.playerRollsInjury : DEFAULT_RULES.playerRollsInjury,
+    autoCureSpell: r.autoCureSpell !== undefined ? !!r.autoCureSpell : DEFAULT_RULES.autoCureSpell,
     manualPrompt: r.manualPrompt !== undefined ? !!r.manualPrompt : DEFAULT_RULES.manualPrompt,
     critDisadvantage: r.critDisadvantage !== undefined ? !!r.critDisadvantage : DEFAULT_RULES.critDisadvantage,
     brutalThresholdPct: clampNum(r.brutalThresholdPct, 0, 500, DEFAULT_RULES.brutalThresholdPct),
@@ -168,8 +174,37 @@ export function formatTags(tags, lang = 'en') {
 // Visible text without markers (for effect descriptions).
 export const clean = text => stripHtml(text).replace(/\s*\[[^\]]*\]/g, '').trim();
 
+// Extract a rollable duration from tags first, then natural-language EN/ES text (e.g. "1d6 days", "4d12 horas", "2d6 rondas").
+export function extractDuration(text, tags = null) {
+  if (tags?.duration?.formula) return tags.duration;
+  const body = clean(text);
+  const m = body.match(/\b(\d+d\d+(?:\s*[+-]\s*\d+)?)\s+(rounds?|rondas?|minutes?|minutos?|hours?|horas?|days?|d[ií]as?)\b/i);
+  if (!m) return null;
+  const u = m[2].toLowerCase();
+  const unit = /^(round|ronda)/.test(u) ? 'rounds'
+    : /^(hour|hora)/.test(u) ? 'hours'
+    : /^(day|d[ií]a)/.test(u) ? 'days'
+    : 'minutes';
+  return { formula: m[1].replace(/\s+/g, ''), unit };
+}
+
+// Format remaining calendar seconds using calendar unit lengths (supports Simple Calendar custom day lengths).
+export function formatRemainingTime(remainingSec, { minute = 60, hour = 3600, day = 86400 } = {}) {
+  if (!Number.isFinite(remainingSec) || remainingSec <= 0) return null;
+  if (remainingSec >= day) return { value: Math.ceil(remainingSec / day), unit: 'days' };
+  if (remainingSec >= hour) return { value: Math.ceil(remainingSec / hour), unit: 'hours' };
+  return { value: Math.max(1, Math.ceil(remainingSec / minute)), unit: 'minutes' };
+}
+
 // "1 in 1dN": true when a 1 is rolled. 'always'/'segura' always true.
 export const chance = (spec, rollDie) => !spec ? false : /^segur|^always/i.test(spec) ? true : rollDie(Number(spec.match(/d(\d+)/)?.[1] ?? 1)) === 1;
+
+// Pick the last positive valid damage type (e.g. fire + slashing -> slashing).
+export function pickDamageType(damages, validTypes) {
+  if (!Array.isArray(damages)) return null;
+  const matches = damages.filter(d => d && validTypes.includes(String(d.type ?? '').toLowerCase()) && (d.value === undefined || Number(d.value) > 0));
+  return matches.length ? String(matches.at(-1).type).toLowerCase() : null;
+}
 
 // Injury roll: crit -> disadvantage (if enabled); overflow >= threshold% max HP -> brutalMod.
 export function injuryRoll({ crit = false, overflow = 0, maxHp = 0 }, rules = DEFAULT_RULES) {
@@ -180,23 +215,25 @@ export function injuryRoll({ crit = false, overflow = 0, maxHp = 0 }, rules = DE
 }
 
 // Spells: what can each kind remove?
+const slugify = s => String(s ?? '').trim().toLowerCase().normalize('NFD').replace(/[\u0300-\u036f]/g, '').replace(/[^a-z0-9]+/g, '-').replace(/^-|-$/g, '');
 const ALIASES = {
-  lesser: ['lesser-restoration', 'restauracion-menor', 'restauración-menor'],
-  greater: ['greater-restoration', 'restauracion-mayor', 'restauración-mayor'],
-  heal: ['heal', 'sanar'],
+  lesser: ['lesser-restoration', 'restauracion-menor'],
+  greater: ['greater-restoration', 'restauracion-mayor'],
+  heal: ['heal', 'sanar', 'curacion'],
   regen: ['regenerate', 'regenerar']
 };
 export function spellKind(identifier, activityTypes = []) {
-  const id = String(identifier ?? '').trim().toLowerCase().replace(/\s+/g, '-');
+  const id = slugify(identifier);
   for (const [k, ids] of Object.entries(ALIASES)) if (ids.includes(id)) return k;
   return activityTypes.includes('heal') ? 'hp' : null;
 }
 const LESSER_STATUS = ['blinded', 'deafened', 'paralyzed', 'poisoned'];
 
 // inj: { tier, statuses, disease, spells, perm: 'blind'|'deaf'|'limb'|'scar'|null }
-export function canCure({ kind, level = 0, identifier = '' }, inj) {
-  const r = tierRank(inj.tier), id = String(identifier).trim().toLowerCase();
-  if (inj.spells?.includes(id)) return true;
+export function canCure({ kind, level = 0, identifier = '', name = '' }, inj) {
+  const r = tierRank(inj.tier);
+  const candidates = [slugify(identifier), slugify(name)].filter(Boolean);
+  if (inj.spells?.some(sp => candidates.includes(slugify(sp)))) return true;
   if (r === 5) {
     const blindOrDeaf = ['blind', 'deaf'].includes(inj.perm) || inj.statuses?.some(s => s === 'blinded' || s === 'deafened');
     return kind === 'regen' || (kind === 'heal' && blindOrDeaf);
