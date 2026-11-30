@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict';
 import fs from 'node:fs';
 import {
-  DEFAULT_RULES, parseTags, formatTags, clean, extractDuration, extractMedicineDc,
+  DEFAULT_RULES, parseTags, formatTags, clean, describeCure, extractDuration, extractMedicineDc,
   formatRemainingTime, chance, parseChanceDie, injuryRoll, pickDamageType, spellKind,
   canCure, hpNote, levelKey, crossed, gravity, parseLoss, parseRecovery,
   knownAdv, applySanity, tierRank, tierKey, normalizeRules, parseChatCommand, zoneChanges
@@ -64,6 +64,15 @@ assert.ok(canCure({ kind: 'heal' }, inj('Permanent', { statuses: ['blinded'] }))
 assert.ok(canCure({ kind: null, identifier: 'calm-emotions' }, inj('Grave', { spells: ['calm-emotions'] })));
 assert.ok(!canCure({ kind: 'hp', level: 9 }, inj('—')));
 assert.deepEqual([hpNote('hp', 'Minor'), hpNote('hp', 'Moderate'), hpNote('hp', 'Critical'), hpNote('lesser', 'Moderate')], ['', 'half', 'none', '']);
+assert.equal(spellKind('Regeneración'), 'regen');
+assert.deepEqual(describeCure(inj('—')), { tier: 'none', hpLevel: 0, hpPenalty: '', lesser: false, greater: false, heal: false, regen: false, customSpells: [] });
+assert.deepEqual(describeCure(inj('Leve')), { tier: 'minor', hpLevel: 1, hpPenalty: '', lesser: true, greater: false, heal: false, regen: false, customSpells: [] });
+assert.deepEqual(describeCure(inj('Moderate')), { tier: 'moderate', hpLevel: 2, hpPenalty: 'half', lesser: true, greater: false, heal: false, regen: false, customSpells: [] });
+assert.deepEqual(describeCure(inj('Grave')), { tier: 'serious', hpLevel: 3, hpPenalty: 'half', lesser: false, greater: true, heal: true, regen: false, customSpells: [] });
+assert.deepEqual(describeCure(inj('Serious', { statuses: ['poisoned'], spells: ['calm-emotions'] })), { tier: 'serious', hpLevel: 3, hpPenalty: 'half', lesser: true, greater: true, heal: true, regen: false, customSpells: ['calm-emotions'] });
+assert.deepEqual(describeCure(inj('Crítica')), { tier: 'critical', hpLevel: 4, hpPenalty: 'none', lesser: false, greater: true, heal: true, regen: false, customSpells: [] });
+assert.deepEqual(describeCure(inj('Permanente', { perm: 'limb' })), { tier: 'permanent', hpLevel: 0, hpPenalty: '', lesser: false, greater: false, heal: false, regen: true, customSpells: [] });
+assert.deepEqual(describeCure(inj('Permanent', { statuses: ['blinded'] })), { tier: 'permanent', hpLevel: 0, hpPenalty: '', lesser: false, greater: false, heal: true, regen: true, customSpells: [] });
 
 // Sanity rules (default + custom)
 assert.deepEqual([levelKey(100), levelKey(81), levelKey(80), levelKey(55), levelKey(20), levelKey(10), levelKey(0)], ['sane', 'sane', 'uneasy', 'troubled', 'lost', 'eroded', 'mad']);

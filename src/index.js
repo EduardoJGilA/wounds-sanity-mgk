@@ -4,7 +4,7 @@ import ES_LANG from '../lang/es.json';
 import { getDefaultData } from './data.js';
 import {
   DEFAULT_RULES, EVENT_KEYS,
-  applySanity, canCure, clean, extractDuration, extractMedicineDc, formatRemainingTime, formatTags, gravity, hpNote,
+  applySanity, canCure, clean, describeCure, extractDuration, extractMedicineDc, formatRemainingTime, formatTags, gravity, hpNote,
   injuryRoll, knownAdv, levelKey, normalizeRules, parseChanceDie, parseChatCommand, parseLoss, parseRecovery,
   parseTags, pickDamageType, spellKind, stripHtml, tierKey, tierRank, zoneChanges
 } from './logic.js';
@@ -38,6 +38,40 @@ async function rollVisible(formula) {
   return r.total;
 }
 const tierLabel = tier => t(`Tier.${tierKey(tier)}`);
+
+const CUSTOM_SPELL_KEY = { 'calm-emotions': 'calmEmotions', 'calmar-emociones': 'calmEmotions' };
+function formatCureGuide(inj) {
+  const c = describeCure(inj);
+  const parts = [];
+  if (c.hpLevel > 0) {
+    const key = c.hpPenalty === 'none' ? 'CureGuide.hpNone' : c.hpPenalty === 'half' ? 'CureGuide.hpHalf' : 'CureGuide.hp';
+    parts.push(t(key, { lvl: c.hpLevel }));
+  }
+  if (c.lesser) parts.push(t('CureGuide.lesser'));
+  if (c.greater) parts.push(t('CureGuide.greater'));
+  if (c.heal) parts.push(t('CureGuide.heal'));
+  if (c.regen) parts.push(t('CureGuide.regen'));
+  const seenCustom = new Set();
+  for (const sp of c.customSpells) {
+    const knownKey = CUSTOM_SPELL_KEY[sp];
+    const label = knownKey ? t(`CureGuide.${knownKey}`) : sp.replace(/-/g, ' ').replace(/\b\w/g, ch => ch.toUpperCase());
+    const norm = label.toLowerCase();
+    if (!seenCustom.has(norm)) {
+      seenCustom.add(norm);
+      parts.push(label);
+    }
+  }
+  if (!parts.length) return '';
+  if (parts.length === 1) return parts[0];
+  return `${parts.slice(0, -1).join(', ')}${t('CureGuide.or')}${parts.at(-1)}`;
+}
+const effectCureGuide = e => formatCureGuide({
+  tier: e.getFlag(ID, 'tier'),
+  statuses: e.getFlag(ID, 'statuses') ?? [],
+  disease: !!e.getFlag(ID, 'disease'),
+  spells: e.getFlag(ID, 'spells') ?? [],
+  perm: e.getFlag(ID, 'perm') ?? null
+});
 
 // Reads Simple Calendar Reborn custom day/hour/minute lengths when active, else standard 60/3600/86400.
 function calendarUnits() {
@@ -256,7 +290,9 @@ async function applyLimbLoss(actor, z, type, rules) {
     kind: 'limb', name: `${t('LimbLost')}: ${z.name}`, text: z.lost, tier: 'permanent',
     changes: zoneChanges(z.name, 'lost'), data: { perm: 'limb' }
   });
+  const limbGuide = formatCureGuide({ tier: 'permanent', perm: 'limb' });
   lines.push(`<p class="wsm-bad">${t('LimbLost')}: <b>${esc(z.name)}</b> — ${esc(z.lost)}</p>`);
+  if (limbGuide) lines.push(`<p class="wsm-cure-line"><i class="fa-solid fa-wand-magic-sparkles"></i> ${t('Cure')}: <b>${esc(tierLabel('permanent'))}</b> — ${esc(limbGuide)}</p>`);
   if (BLEED.includes(type)) {
     await addEffect(actor, {
       kind: 'injury', name: t('Bleeding'), text: t('BleedingText'), tier: 'minor',
@@ -290,7 +326,10 @@ async function applyInjury(actor, { type, crit = false, over = 0, rawRoll = null
       duration: dur && !rules.playerRollsInjury ? dur : null,
       data: { disease: tags.disease, spells: tags.spells, scar: tags.scar, horrible: tags.horrible, dmg: type, perm }
     });
-    lines.push(`<p>${t('Cure')}: <b>${esc(tierLabel(tk))}</b></p>`);
+    const guide = formatCureGuide({ tier: tk, statuses: tags.statuses, disease: tags.disease, spells: tags.spells, perm });
+    lines.push(guide
+      ? `<p class="wsm-cure-line"><i class="fa-solid fa-wand-magic-sparkles"></i> ${t('Cure')}: <b>${esc(tierLabel(tk))}</b> — ${esc(guide)}</p>`
+      : `<p class="wsm-cure-line">${t('Cure')}: <b>${esc(tierLabel(tk))}</b></p>`);
     if (tags.exhaustion) {
       const ex = actor.system.attributes.exhaustion ?? 0;
       await actor.update({ 'system.attributes.exhaustion': Math.min(6, ex + tags.exhaustion) });
@@ -341,8 +380,19 @@ async function applyInjury(actor, { type, crit = false, over = 0, rawRoll = null
       : tierRank(tags.cure) === 4 && rules.critSanityLevel >= 0 ? rules.critSanityLevel : -1;
     const sanReason = lost ? t('ReasonLimb') : t('ReasonCritical');
     if (sanLvl >= 0) {
-      if (rules.playerRollsInjury) await postActionCard({ kind: 'sanity', level: sanLvl, horror: sanReason });
-      else await sanityEvent(actor, sanLvl, '', sanReason);
+      if (rules.playerRollsInjury) {
+        await postActionCard({
+          kind: 'sanity',
+          level: sanLvl,
+          actorUuid: actor.uuid,
+          actorName: actor.name,
+          reason: sanReason,
+          horror: '',
+          resolved: null
+        }, actor);
+      } else {
+        await sanityEvent(actor, sanLvl, '', sanReason);
+      }
     }
   }
   return d;
@@ -390,13 +440,14 @@ async function applyScar(actor, horrible) {
   return z;
 }
 
-async function cureEffect(actor, effect, { silent = false, spellName = '', reasonText = '' } = {}) {
+async function cureEffect(actor, effect, { silent = false, spellName = '', reasonText = '', hpNoteKey = '' } = {}) {
   const rules = getRules();
   const f = effect.flags[ID] ?? {};
   const headline = reasonText || (spellName
     ? t('CuredBySpell', { name: esc(actor.name), effect: esc(effect.name), spell: esc(spellName) })
     : t('Cured', { name: esc(actor.name), effect: esc(effect.name) }));
   const lines = [`<p>${headline}</p>`];
+  if (hpNoteKey) lines.push(`<p class="wsm-cure-note">${esc(t(`HpNote.${hpNoteKey}`))}</p>`);
 
   const horDie = parseChanceDie(f.horrible);
   const scrDie = parseChanceDie(f.scar);
@@ -519,23 +570,23 @@ async function syncLimit(actor, value) {
 
 async function sanityEvent(actor, idx, horror = '', reason = '') {
   const rules = getRules();
-  if (!rules.sanityEnabled) return false;
+  if (!rules.sanityEnabled) return null;
   const L = rules.loss[idx];
-  if (!L) return false;
+  if (!L) return null;
   const s = getSan(actor);
   const advantage = knownAdv(idx, horror, s.known, rules);
   const rolls = await actor.rollSavingThrow(
     { ability: rules.saveAbility, target: L.dc, ...(advantage ? { advantage: true } : {}) },
     { configure: false },
-    { data: { flavor: `${t('SanSave')} · ${t(`Event.${EVENT_KEYS[idx]}`)} (${t('DC')} ${L.dc})${horror ? ` · ${esc(horror)}` : ''}${advantage ? ` · ${t('KnownAdv')}` : ''}` } }
+    { data: { flavor: `${t('SanSave')} · ${t(`Event.${EVENT_KEYS[idx]}`)} (${t('DC')} ${L.dc})${horror ? ` · ${esc(horror)}` : ''}${reason ? ` · ${esc(reason)}` : ''}${advantage ? ` · ${t('KnownAdv')}` : ''}` } }
   );
   const r = rolls?.[0];
-  if (!r) return false;
+  if (!r) return null;
   const ok = r.isSuccess ?? r.total >= L.dc;
   const loss = ok ? L.ok : L.fail;
   if (loss) await changeSanity(actor, -loss, { horror, reason: reason || t(`Event.${EVENT_KEYS[idx]}`) });
   else await say(`<p>${t('NoLoss', { name: esc(actor.name) })}</p>`, actor);
-  return true;
+  return { total: r.total, passed: ok, loss };
 }
 
 /* ---------- recovery ---------- */
@@ -561,10 +612,23 @@ async function recover(actor, what, customAmount = null) {
 }
 
 /* ---------- interactive chat cards & slash commands ---------- */
+function formatSanityOutcome(o) {
+  const result = t(o.passed ? 'Chat.SavePass' : 'Chat.SaveFail');
+  return o.loss > 0
+    ? t('Chat.SaveOutcomeLoss', { name: o.name, total: o.total, result, loss: o.loss, abbr: t('SanAbbr') })
+    : t('Chat.SaveOutcomeNone', { name: o.name, total: o.total, result });
+}
+
 function renderCardHtml(card) {
   const claimed = card.claimed ?? [];
+  const formatClaimedItem = c => Number.isFinite(c.total)
+    ? `${c.name} (${c.total}${c.loss > 0 ? `, −${c.loss}` : ''})`
+    : c.name;
   const claimedLine = claimed.length
-    ? `<div class="wsm-chat-claimed"><i class="fa-solid fa-check"></i> ${esc(t('Chat.Claimed', { names: claimed.map(c => c.name).join(', ') }))}</div>`
+    ? `<div class="wsm-chat-claimed"><i class="fa-solid fa-check"></i> ${esc(t('Chat.Claimed', { names: claimed.map(formatClaimedItem).join(', ') }))}</div>`
+    : '';
+  const closedBanner = card.closed
+    ? `<div class="wsm-chat-claimed"><i class="fa-solid fa-check-double"></i> ${esc(t('Chat.Resolved'))}</div>`
     : '';
   if (card.kind === 'wound') {
     const dmgLabel = game.i18n.localize(CONFIG.DND5E.damageTypes[card.type]?.label ?? card.type);
@@ -638,20 +702,33 @@ function renderCardHtml(card) {
     const rules = getRules();
     const L = rules.loss[card.level] ?? rules.loss[0];
     const lvlLabel = t(`Event.${EVENT_KEYS[card.level] ?? 'minor'}`);
-    const abLabel = rules.saveAbility.toUpperCase();
+    const abLabel = t(`AbilityShort.${rules.saveAbility}`);
     const meta = t('Chat.SaveMeta', { ability: abLabel, dc: t('DC'), target: L.dc, fail: L.fail, ok: L.ok });
+    const extra = [card.actorName ? `<b>${esc(card.actorName)}</b>` : '', card.reason ? esc(card.reason) : '', card.horror ? `<b>${esc(card.horror)}</b>` : ''].filter(Boolean).join(' · ');
+    const isSingle = Boolean(card.actorUuid);
+    let bodyBlock = '';
+    if (isSingle && card.resolved) {
+      bodyBlock = `<div class="wsm-chat-claimed"><i class="fa-solid fa-check"></i> ${esc(formatSanityOutcome(card.resolved))}</div>`;
+    } else if (isSingle) {
+      bodyBlock = `<div class="wsm-chat-actions"><button type="button" class="wsm-chat-btn wsm-chat-primary" data-wsm-card-action="claim"><i class="fa-solid fa-dice-d20"></i> ${esc(t('Chat.SaveBtn'))}</button></div>`;
+    } else if (card.closed) {
+      bodyBlock = `${closedBanner}${claimedLine}`;
+    } else {
+      bodyBlock = `<div class="wsm-chat-actions">
+        <button type="button" class="wsm-chat-btn wsm-chat-primary" data-wsm-card-action="claim"><i class="fa-solid fa-dice-d20"></i> ${esc(t('Chat.SaveBtn'))}</button>
+        <button type="button" class="wsm-chat-btn wsm-chat-gm" data-wsm-card-action="selected"><i class="fa-solid fa-users"></i> ${esc(t('Chat.ApplySelected'))}</button>
+        <button type="button" class="wsm-chat-btn wsm-chat-gm wsm-chat-close" data-wsm-card-action="close" data-tooltip="${esc(t('Chat.CloseCard'))}"><i class="fa-solid fa-check-double"></i></button>
+      </div>
+      ${claimedLine}`;
+    }
     return `<div class="wsm-chat-card wsm-chat-sanity">
       <div class="wsm-chat-head">
         <i class="fa-solid fa-brain"></i>
         <span class="wsm-chat-title">${esc(t('Chat.SaveTitle', { level: lvlLabel }))}</span>
         <span class="wsm-chat-badge">${esc(abLabel)} ${esc(t('DC'))} ${L.dc}</span>
       </div>
-      <p class="wsm-chat-desc">${esc(meta)}${card.horror ? ` · <b>${esc(card.horror)}</b>` : ''}</p>
-      <div class="wsm-chat-actions">
-        <button type="button" class="wsm-chat-btn wsm-chat-primary" data-wsm-card-action="claim"><i class="fa-solid fa-dice-d20"></i> ${esc(t('Chat.SaveBtn'))}</button>
-        <button type="button" class="wsm-chat-btn wsm-chat-gm" data-wsm-card-action="selected"><i class="fa-solid fa-users"></i> ${esc(t('Chat.ApplySelected'))}</button>
-      </div>
-      ${claimedLine}
+      <p class="wsm-chat-desc">${esc(meta)}${extra ? ` · ${extra}` : ''}</p>
+      ${bodyBlock}
     </div>`;
   }
   const metaMap = {
@@ -660,6 +737,14 @@ function renderCardHtml(card) {
     relief: { icon: 'fa-solid fa-mug-hot', title: t('Chat.ReliefTitle'), desc: t('Chat.ReliefDesc', { n: card.amount }), btn: t('Chat.ReliefBtn', { n: card.amount }) }
   }[card.kind];
   if (!metaMap) return '';
+  const groupBody = card.closed
+    ? `${closedBanner}${claimedLine}`
+    : `<div class="wsm-chat-actions">
+      <button type="button" class="wsm-chat-btn wsm-chat-primary" data-wsm-card-action="claim"><i class="${metaMap.icon}"></i> ${esc(metaMap.btn)}</button>
+      <button type="button" class="wsm-chat-btn wsm-chat-gm" data-wsm-card-action="selected"><i class="fa-solid fa-users"></i> ${esc(t('Chat.ApplySelected'))}</button>
+      <button type="button" class="wsm-chat-btn wsm-chat-gm wsm-chat-close" data-wsm-card-action="close" data-tooltip="${esc(t('Chat.CloseCard'))}"><i class="fa-solid fa-check-double"></i></button>
+    </div>
+    ${claimedLine}`;
   return `<div class="wsm-chat-card wsm-chat-${esc(card.kind)}">
     <div class="wsm-chat-head">
       <i class="${metaMap.icon}"></i>
@@ -667,11 +752,7 @@ function renderCardHtml(card) {
       <span class="wsm-chat-badge">+${card.amount}</span>
     </div>
     <p class="wsm-chat-desc">${esc(metaMap.desc)}</p>
-    <div class="wsm-chat-actions">
-      <button type="button" class="wsm-chat-btn wsm-chat-primary" data-wsm-card-action="claim"><i class="${metaMap.icon}"></i> ${esc(metaMap.btn)}</button>
-      <button type="button" class="wsm-chat-btn wsm-chat-gm" data-wsm-card-action="selected"><i class="fa-solid fa-users"></i> ${esc(t('Chat.ApplySelected'))}</button>
-    </div>
-    ${claimedLine}
+    ${groupBody}
   </div>`;
 }
 
@@ -684,12 +765,12 @@ async function postActionCard(card, actor = null) {
   });
 }
 
-async function markCardClaimed(messageId, actorUuid, actorName) {
+async function markCardClaimed(messageId, actorUuid, actorName, extra = {}) {
   const msg = game.messages.get(messageId);
   const card = msg?.getFlag(ID, 'card');
   if (!card) return;
   const claimed = [...(card.claimed ?? [])];
-  if (!claimed.some(c => c.uuid === actorUuid)) claimed.push({ uuid: actorUuid, name: actorName });
+  if (!claimed.some(c => c.uuid === actorUuid)) claimed.push({ uuid: actorUuid, name: actorName, ...extra });
   const next = { ...card, claimed };
   await msg.update({ content: renderCardHtml(next), [`flags.${ID}.card`]: next });
 }
@@ -742,6 +823,21 @@ async function handleCardClick(message, mode) {
     request('resolveScarCard', { messageId: message.id, rawRoll: rolled });
     return;
   }
+  if (mode === 'close') {
+    if (!game.user.isGM) return;
+    request('closeCard', { messageId: message.id });
+    return;
+  }
+  if (card.closed) return;
+  if (card.kind === 'sanity' && card.actorUuid) {
+    if (card.resolved) return;
+    const actor = await fromUuid(card.actorUuid);
+    if (!actor) return;
+    if (!game.user.isGM && !actor.isOwner) return ui.notifications.warn(t('Chat.OwnerOnly', { name: actor.name }));
+    const res = await sanityEvent(actor, card.level, card.horror ?? '', card.reason ?? '');
+    if (res) request('resolveSanityCard', { messageId: message.id, actorUuid: actor.uuid, actorName: actor.name, ...res });
+    return;
+  }
   let actors = [];
   if (mode === 'selected') {
     if (!game.user.isGM) return;
@@ -758,8 +854,8 @@ async function handleCardClick(message, mode) {
       continue;
     }
     if (card.kind === 'sanity') {
-      const ok = await sanityEvent(actor, card.level, card.horror ?? '');
-      if (ok) request('markClaimed', { messageId: message.id, actorUuid: actor.uuid, actorName: actor.name });
+      const res = await sanityEvent(actor, card.level, card.horror ?? '', card.reason ?? '');
+      if (res) request('markClaimed', { messageId: message.id, actorUuid: actor.uuid, actorName: actor.name, extra: res });
     } else {
       request('claimCard', { messageId: message.id, actorUuid: actor.uuid });
     }
@@ -807,7 +903,7 @@ async function handleChatCommand(parsed) {
 /* ---------- socket (players -> GM) ---------- */
 const OPS = {
   async sanity({ uuid, delta, ctx }) { const a = await fromUuid(uuid); if (a) await changeSanity(a, delta, ctx); },
-  async cure({ uuid, effectId, spellName = '' }) { const a = await fromUuid(uuid), e = a?.effects.get(effectId); if (e?.getFlag(ID, 'kind')) await cureEffect(a, e, { spellName }); },
+  async cure({ uuid, effectId, spellName = '', hpNoteKey = '' }) { const a = await fromUuid(uuid), e = a?.effects.get(effectId); if (e?.getFlag(ID, 'kind')) await cureEffect(a, e, { spellName, hpNoteKey }); },
   async recover({ uuid, what, amount }) { const a = await fromUuid(uuid); if (a) await recover(a, what, amount); },
   async tickRest({ uuid }) {
     const a = await fromUuid(uuid);
@@ -835,7 +931,19 @@ const OPS = {
     const ok = await recover(a, card.kind, card.amount);
     if (ok) await markCardClaimed(messageId, a.uuid, a.name);
   },
-  async markClaimed({ messageId, actorUuid, actorName }) { await markCardClaimed(messageId, actorUuid, actorName); },
+  async markClaimed({ messageId, actorUuid, actorName, extra = {} }) { await markCardClaimed(messageId, actorUuid, actorName, extra); },
+  async closeCard({ messageId }) {
+    const msg = game.messages.get(messageId), card = msg?.getFlag(ID, 'card');
+    if (!card || card.closed) return;
+    const next = { ...card, closed: true };
+    await msg.update({ content: renderCardHtml(next), [`flags.${ID}.card`]: next });
+  },
+  async resolveSanityCard({ messageId, actorUuid, actorName, total, passed, loss }) {
+    const msg = game.messages.get(messageId), card = msg?.getFlag(ID, 'card');
+    if (!card || card.kind !== 'sanity' || card.resolved) return;
+    const next = { ...card, resolved: { uuid: actorUuid, name: actorName, total, passed: !!passed, loss: Number(loss) || 0 } };
+    await msg.update({ content: renderCardHtml(next), [`flags.${ID}.card`]: next });
+  },
   async resolveWoundCard({ messageId, rawRoll }) {
     const msg = game.messages.get(messageId), card = msg?.getFlag(ID, 'card');
     if (!card || card.kind !== 'wound' || card.resolved) return;
@@ -874,8 +982,19 @@ const OPS = {
       const lines = await applyLimbLoss(actor, card.zone, card.dmgType, rules);
       await say(lines.join(''), actor);
       if (rules.sanityEnabled && rules.limbSanityLevel >= 0) {
-        if (rules.playerRollsInjury) await postActionCard({ kind: 'sanity', level: rules.limbSanityLevel, horror: t('ReasonLimb') });
-        else await sanityEvent(actor, rules.limbSanityLevel, '', t('ReasonLimb'));
+        if (rules.playerRollsInjury) {
+          await postActionCard({
+            kind: 'sanity',
+            level: rules.limbSanityLevel,
+            actorUuid: actor.uuid,
+            actorName: actor.name,
+            reason: t('ReasonLimb'),
+            horror: '',
+            resolved: null
+          }, actor);
+        } else {
+          await sanityEvent(actor, rules.limbSanityLevel, '', t('ReasonLimb'));
+        }
       }
     }
     const next = { ...card, resolved: { roll: Number(rawRoll), lost } };
@@ -936,8 +1055,10 @@ async function onSpell(activity, usage, forced = null) {
   const item = activity?.item;
   if (item?.type !== 'spell') return;
   const rules = getRules();
-  const kind = spellKind(item.identifier, [activity.type]) ?? spellKind(item.name, [activity.type]);
-  const level = (item.system.level ?? 0) + (usage?.scaling || 0);
+  const kind = spellKind(item.identifier) ?? spellKind(item.name) ?? spellKind(item.identifier || item.name, [activity.type]);
+  const slotMatch = String(usage?.spell?.slot ?? '').match(/(\d+)$/);
+  const slotLevel = slotMatch ? Number(slotMatch[1]) : 0;
+  const level = Math.max((Number(item.system?.level) || 0) + (Number(usage?.scaling) || 0), slotLevel);
   const identifier = item.identifier || '';
   const spellName = item.name || '';
   let targets = forced ?? [...game.user.targets].map(tk => tk.actor).filter(Boolean);
@@ -950,7 +1071,7 @@ async function onSpell(activity, usage, forced = null) {
     if (!options.length && !sanity) continue;
     if (rules.autoCureSpell && options.length === 1 && !sanity) {
       const e = options[0], note = hpNote(kind, e.getFlag(ID, 'tier'));
-      request('cure', { uuid: actor.uuid, effectId: e.id, spellName });
+      request('cure', { uuid: actor.uuid, effectId: e.id, spellName, hpNoteKey: note });
       if (note) ui.notifications.info(t(`HpNote.${note}`));
       continue;
     }
@@ -966,7 +1087,7 @@ async function onSpell(activity, usage, forced = null) {
     if (!pick) continue;
     if (pick === '__san') { request('recover', { uuid: actor.uuid, what: 'greater' }); continue; }
     const e = actor.effects.get(pick), note = hpNote(kind, e?.getFlag(ID, 'tier'));
-    request('cure', { uuid: actor.uuid, effectId: pick, spellName });
+    request('cure', { uuid: actor.uuid, effectId: pick, spellName, hpNoteKey: note });
     if (note) ui.notifications.info(t(`HpNote.${note}`));
   }
 }
@@ -995,9 +1116,10 @@ async function eventDialog(only = null) {
 }
 
 async function manualInjuryDialog(actor, hit = null) {
+  const pre = hit?.suggestedType ?? '';
   const type = await DialogV2.prompt({
     window: { title: t('ManualTitle', { name: actor.name }) },
-    content: `<p>${t('ManualHint')}</p><select name="type">${DMG.map(d => `<option value="${d}">${esc(game.i18n.localize(CONFIG.DND5E.damageTypes[d]?.label ?? d))}</option>`).join('')}</select>
+    content: `<p>${t('ManualHint')}</p><select name="type">${DMG.map(d => `<option value="${d}" ${d === pre ? 'selected' : ''}>${esc(game.i18n.localize(CONFIG.DND5E.damageTypes[d]?.label ?? d))}</option>`).join('')}</select>
       <label class="wsm-opt"><input type="checkbox" name="crit" ${hit?.crit ? 'checked' : ''}> ${t('Crit')}</label>`,
     ok: { label: t('Roll'), callback: (ev, btn) => ({ type: btn.form.elements.type.value, crit: btn.form.elements.crit.checked }) },
     rejectClose: false
@@ -1016,8 +1138,11 @@ async function openSanityInspector(actor) {
       ? `<ul>${items.map(e => {
           const medDc = allowMed ? (e.getFlag(ID, 'bleeding') ? 15 : extractMedicineDc(e.description)) : null;
           const durBadge = e.getFlag(ID, 'durationBadge');
-          const meta = [tierKey(e.getFlag(ID, 'tier')) !== 'none' ? tierLabel(e.getFlag(ID, 'tier')) : '', durBadge || ''].filter(Boolean).join(' · ');
-          return `<li data-tooltip="${esc(stripHtml(e.description))}"><span>${esc(e.name)}</span>${meta ? `<small>${esc(meta)}</small>` : ''}${medDc ? `<button type="button" class="wsm-mini-btn" data-wsm-med="${esc(e.id)}" data-tooltip="${esc(t('MedBtn', { dc: t('DC'), target: medDc }))}"><i class="fa-solid fa-stethoscope"></i></button>` : ''}${gm ? `<button type="button" class="wsm-mini-btn" data-wsm-cure="${esc(e.id)}" data-tooltip="${esc(t('Treat'))}"><i class="fa-solid fa-kit-medical"></i></button>` : ''}</li>`;
+          const tk = tierKey(e.getFlag(ID, 'tier'));
+          const guide = allowMed ? effectCureGuide(e) : '';
+          const meta = [tk !== 'none' ? tierLabel(tk) : '', durBadge || ''].filter(Boolean).join(' · ');
+          const tip = [stripHtml(e.description), guide ? `${t('Cure')}: ${tierLabel(tk)} — ${guide}` : ''].filter(Boolean).join('\n');
+          return `<li data-tooltip="${esc(tip)}"><div class="wsm-insp-item"><div class="wsm-insp-item-top"><span>${esc(e.name)}</span>${meta ? `<small>${esc(meta)}</small>` : ''}</div>${guide ? `<div class="wsm-insp-cure">${esc(guide)}</div>` : ''}</div>${medDc ? `<button type="button" class="wsm-mini-btn" data-wsm-med="${esc(e.id)}" data-tooltip="${esc(t('MedBtn', { dc: t('DC'), target: medDc }))}"><i class="fa-solid fa-stethoscope"></i></button>` : ''}${gm ? `<button type="button" class="wsm-mini-btn" data-wsm-cure="${esc(e.id)}" data-tooltip="${esc(t('Treat'))}"><i class="fa-solid fa-kit-medical"></i></button>` : ''}</li>`;
         }).join('')}</ul>`
       : `<p class="wsm-none">—</p>`
   }</div>`;
@@ -1339,8 +1464,10 @@ function injectStatusChips(root, actor) {
   const mkChip = (e, cls, iconCls) => {
     const tk = tierKey(e.getFlag(ID, 'tier'));
     const durBadge = e.getFlag(ID, 'durationBadge');
+    const guide = cls === 'wsm-pill-wound' ? effectCureGuide(e) : '';
     const meta = [tk !== 'none' ? tierLabel(tk) : '', durBadge || ''].filter(Boolean).join(' · ');
-    return dom('li', { class: `wsm-pill ${cls}`, dataset: { tooltip: stripHtml(e.description) } },
+    const tip = [stripHtml(e.description), guide ? `${t('Cure')}: ${tierLabel(tk)} — ${guide}` : ''].filter(Boolean).join('\n');
+    return dom('li', { class: `wsm-pill ${cls}`, dataset: { tooltip: tip } },
       dom('i', { class: iconCls }),
       dom('span', { class: 'wsm-pill-name', text: e.name }),
       meta ? dom('small', { class: 'wsm-pill-tier', text: meta }) : null,
@@ -1491,9 +1618,13 @@ Hooks.on('chatMessage', (chatLog, messageText) => {
 
 // Wire interactive buttons on WSM chat cards (Foundry v14 native HTMLElement)
 Hooks.on('renderChatMessageHTML', (message, html) => {
-  if (!message.getFlag(ID, 'card')) return;
+  const card = message.getFlag(ID, 'card');
+  if (!card) return;
   const gm = game.user.isGM;
   html.querySelectorAll('.wsm-chat-gm').forEach(b => { if (!gm) b.remove(); });
+  if (!gm && !card.actorUuid && game.user.character && (card.claimed ?? []).some(c => c.uuid === game.user.character.uuid)) {
+    html.querySelector('[data-wsm-card-action="claim"]')?.setAttribute('disabled', '');
+  }
   html.querySelectorAll('[data-wsm-card-action]').forEach(btn => {
     btn.addEventListener('click', async ev => {
       ev.preventDefault();
@@ -1506,26 +1637,49 @@ Hooks.on('renderChatMessageHTML', (message, html) => {
 });
 
 // Recent damage context trackers (supports chat trays, context menu, fast-rolls, token bar, and manual edits)
-const RECENT_MS = 60_000;
+const RECENT_MS = 5 * 60_000;
 const lastCalcByActor = new Map();
 let lastChatDamage = null;
+
+function collectRollDamageEntries(roll, entries) {
+  if (!roll) return;
+  const rt = String(roll.options?.type ?? '').trim().toLowerCase();
+  if (DMG.includes(rt)) entries.push({ type: rt, value: roll.total ?? 1 });
+  if (Array.isArray(roll.options?.types)) {
+    for (const ty of roll.options.types) {
+      const k = String(ty ?? '').trim().toLowerCase();
+      if (DMG.includes(k)) entries.push({ type: k, value: roll.total ?? 1 });
+    }
+  }
+  for (const term of (roll.terms ?? [])) {
+    const fl = String(term?.options?.flavor ?? '').trim().toLowerCase();
+    if (DMG.includes(fl)) entries.push({ type: fl, value: term.total ?? 1 });
+    if (Array.isArray(term?.rolls)) for (const sub of term.rolls) collectRollDamageEntries(sub, entries);
+    if (term?.roll) collectRollDamageEntries(term.roll, entries);
+  }
+}
 
 function extractDamageFromMessage(msg) {
   if (!msg) return null;
   const rolls = msg.rolls ?? [];
   const entries = [];
-  for (const r of rolls) {
-    const rt = String(r?.options?.type ?? '').toLowerCase();
-    if (DMG.includes(rt)) entries.push({ type: rt, value: r.total ?? 1 });
-    for (const term of (r?.terms ?? [])) {
-      const fl = String(term?.options?.flavor ?? '').trim().toLowerCase();
-      if (DMG.includes(fl)) entries.push({ type: fl, value: term.total ?? 1 });
-    }
-  }
+  for (const r of rolls) collectRollDamageEntries(r, entries);
   const type = pickDamageType(entries, DMG);
   if (!type) return null;
   const crit = rolls.some(r => r?.isCritical);
-  return { type, crit, t: Date.now() };
+  return { type, crit, t: Number(msg.timestamp) || Date.now() };
+}
+
+function findLatestChatDamage(maxAgeMs = Infinity) {
+  const now = Date.now();
+  const msgs = game.messages?.contents ?? [];
+  for (let i = msgs.length - 1; i >= Math.max(0, msgs.length - 15); i--) {
+    const info = extractDamageFromMessage(msgs[i]);
+    if (!info) continue;
+    if (now - info.t <= maxAgeMs) return info;
+    break;
+  }
+  return null;
 }
 
 Hooks.on('createChatMessage', msg => {
@@ -1533,14 +1687,16 @@ Hooks.on('createChatMessage', msg => {
   if (info) lastChatDamage = info;
 });
 
-// Track last positive damage type from dnd5e damage calculation (if multiple types, takes the last one)
-Hooks.on('dnd5e.calculateDamage', (actor, damages, options) => {
-  const type = pickDamageType(damages, DMG);
-  if (type) {
-    options[ID] = { type };
-    lastCalcByActor.set(actor.id, { type, t: Date.now() });
-  }
-});
+// Track last positive damage type from dnd5e damage calculation (pre + post)
+for (const hookName of ['dnd5e.preCalculateDamage', 'dnd5e.calculateDamage']) {
+  Hooks.on(hookName, (actor, damages, options) => {
+    const type = pickDamageType(damages, DMG);
+    if (type) {
+      options[ID] = { type };
+      lastCalcByActor.set(actor.id, { type, t: Date.now() });
+    }
+  });
+}
 
 function resolveRecentDamage(actor, options = {}) {
   const now = Date.now();
@@ -1549,33 +1705,36 @@ function resolveRecentDamage(actor, options = {}) {
   const fromMsg = extractDamageFromMessage(msg);
   const fromCalc = lastCalcByActor.get(actor.id);
   const calcType = options[ID]?.type ?? (fromCalc && now - fromCalc.t < 5000 ? fromCalc.type : null);
-  const fromChat = lastChatDamage && now - lastChatDamage.t < RECENT_MS ? lastChatDamage : null;
+  const fromChat = (lastChatDamage && now - lastChatDamage.t < RECENT_MS ? lastChatDamage : null)
+    ?? findLatestChatDamage(RECENT_MS);
   const type = calcType ?? fromMsg?.type ?? fromChat?.type ?? null;
+  const suggestedType = type ?? findLatestChatDamage(Infinity)?.type ?? null;
   const crit = !!(msg?.rolls?.some(r => r.isCritical) || fromMsg?.crit || (!calcType && !fromMsg && fromChat?.crit));
-  return { type, crit };
+  return { type, suggestedType, crit };
 }
 
 // Record damage context on drop to 0 HP
 Hooks.on('dnd5e.preApplyDamage', (actor, amount, updates, options) => {
   const hp = actor.system.attributes.hp, next = updates['system.attributes.hp.value'];
   if (amount <= 0 || !eligible(actor) || !(hp.value > 0 && next <= 0)) return;
-  const { type, crit } = resolveRecentDamage(actor, options);
+  const { type, suggestedType, crit } = resolveRecentDamage(actor, options);
   updates[`flags.${ID}.hit`] = {
     type,
+    suggestedType,
     crit,
     over: Math.max(0, amount - hp.value - (hp.temp ?? 0)),
     t: Date.now()
   };
 });
 
-// Catch manual HP edits dropping from >0 to <=0 too (reuses recent chat damage roll if within 60s)
+// Catch manual HP edits dropping from >0 to <=0 too (reuses recent chat damage roll if within 5 min)
 Hooks.on('preUpdateActor', (actor, changed) => {
   if (!eligible(actor) || !foundry.utils.hasProperty(changed, 'system.attributes.hp.value')) return;
   const prev = actor.system.attributes.hp.value;
   const next = foundry.utils.getProperty(changed, 'system.attributes.hp.value');
   if (prev > 0 && next <= 0 && !foundry.utils.hasProperty(changed, `flags.${ID}.hit`)) {
-    const { type, crit } = resolveRecentDamage(actor);
-    foundry.utils.setProperty(changed, `flags.${ID}.hit`, { type, crit, over: 0, t: Date.now() });
+    const { type, suggestedType, crit } = resolveRecentDamage(actor);
+    foundry.utils.setProperty(changed, `flags.${ID}.hit`, { type, suggestedType, crit, over: 0, t: Date.now() });
   }
 });
 

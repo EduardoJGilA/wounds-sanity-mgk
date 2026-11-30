@@ -14,6 +14,17 @@
     "Crit": "Critical",
     "Crossed": "Crosses {T}",
     "Cure": "Cure",
+    "CureGuide": {
+      "hp": "Healing spell (lvl {lvl}+)",
+      "hpHalf": "Healing spell (lvl {lvl}+, half HP)",
+      "hpNone": "Healing spell (lvl {lvl}+, no HP)",
+      "lesser": "Lesser Restoration",
+      "greater": "Greater Restoration",
+      "heal": "Heal",
+      "regen": "Regenerate",
+      "calmEmotions": "Calm Emotions",
+      "or": " or "
+    },
     "Cured": "{name}: «{effect}» removed.",
     "CuredBySpell": "{name}: «{effect}» cured by {spell}.",
     "CuredByRest": "{name}: «{effect}» healed naturally after resting.",
@@ -52,6 +63,14 @@
       "con": "Constitution (CON)",
       "str": "Strength (STR)",
       "dex": "Dexterity (DEX)"
+    },
+    "AbilityShort": {
+      "wis": "WIS",
+      "cha": "CHA",
+      "int": "INT",
+      "con": "CON",
+      "str": "STR",
+      "dex": "DEX"
     },
     "Status": {
       "blinded": "Blinded",
@@ -188,6 +207,12 @@
       "SaveTitle": "Sanity Event — {level}",
       "SaveMeta": "{ability} {dc} {target} · Fail −{fail} / Success −{ok}",
       "SaveBtn": "Roll Sanity Save",
+      "SavePass": "success",
+      "SaveFail": "fail",
+      "SaveOutcomeLoss": "{name}: rolled {total} ({result}, −{loss} {abbr})",
+      "SaveOutcomeNone": "{name}: rolled {total} ({result}, no loss)",
+      "CloseCard": "Resolve",
+      "Resolved": "Resolved",
       "WoundTitle": "Lingering Injury — {name}",
       "WoundBtn": "Roll Injury ({roll})",
       "WoundResolved": "Rolled {total}: {name}",

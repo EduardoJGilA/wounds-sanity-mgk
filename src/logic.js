@@ -264,7 +264,7 @@ const ALIASES = {
   lesser: ['lesser-restoration', 'restauracion-menor'],
   greater: ['greater-restoration', 'restauracion-mayor'],
   heal: ['heal', 'sanar', 'curacion'],
-  regen: ['regenerate', 'regenerar']
+  regen: ['regenerate', 'regenerar', 'regeneracion']
 };
 export function spellKind(identifier, activityTypes = []) {
   const id = slugify(identifier);
@@ -289,6 +289,23 @@ export function canCure({ kind, level = 0, identifier = '', name = '' }, inj) {
   return false;
 }
 export const hpNote = (kind, tier) => kind !== 'hp' ? '' : tierRank(tier) >= 4 ? 'none' : tierRank(tier) >= 2 ? 'half' : '';
+
+// Structured cure requirements mirroring canCure() for chat cards, tooltips, and inspector.
+export function describeCure(inj = {}) {
+  const tier = tierKey(inj.tier);
+  const r = TIER_KEYS.indexOf(tier);
+  const customSpells = [...new Set((inj.spells ?? []).map(s => slugify(s)).filter(Boolean))];
+  if (r === 0) return { tier, hpLevel: 0, hpPenalty: '', lesser: false, greater: false, heal: false, regen: false, customSpells };
+  if (r === 1) return { tier, hpLevel: 1, hpPenalty: '', lesser: true, greater: false, heal: false, regen: false, customSpells };
+  if (r === 2) return { tier, hpLevel: 2, hpPenalty: 'half', lesser: true, greater: false, heal: false, regen: false, customSpells };
+  if (r === 3) {
+    const lesser = !!(inj.disease || inj.statuses?.some(s => LESSER_STATUS.includes(s)));
+    return { tier, hpLevel: 3, hpPenalty: 'half', lesser, greater: true, heal: true, regen: false, customSpells };
+  }
+  if (r === 4) return { tier, hpLevel: 4, hpPenalty: 'none', lesser: false, greater: true, heal: true, regen: false, customSpells };
+  const blindOrDeaf = ['blind', 'deaf'].includes(inj.perm) || !!inj.statuses?.some(s => s === 'blinded' || s === 'deafened');
+  return { tier, hpLevel: 0, hpPenalty: '', lesser: false, greater: false, heal: blindOrDeaf, regen: true, customSpells };
+}
 
 // Sanity
 export const THRESHOLDS = DEFAULT_RULES.thresholds;

@@ -14,6 +14,17 @@
     "Crit": "Crítico",
     "Crossed": "Cruza {T}",
     "Cure": "Cura",
+    "CureGuide": {
+      "hp": "Hechizo de curación (nv. {lvl}+)",
+      "hpHalf": "Hechizo de curación (nv. {lvl}+, mitad PG)",
+      "hpNone": "Hechizo de curación (nv. {lvl}+, sin PG)",
+      "lesser": "Restauración menor",
+      "greater": "Restauración mayor",
+      "heal": "Sanar",
+      "regen": "Regenerar",
+      "calmEmotions": "Calmar emociones",
+      "or": " o "
+    },
     "Cured": "{name}: se quita «{effect}».",
     "CuredBySpell": "{name}: «{effect}» curada con {spell}.",
     "CuredByRest": "{name}: «{effect}» sanó de forma natural tras descansar.",
@@ -52,6 +63,14 @@
       "con": "Constitución (CON)",
       "str": "Fuerza (FUE)",
       "dex": "Destreza (DES)"
+    },
+    "AbilityShort": {
+      "wis": "SAB",
+      "cha": "CAR",
+      "int": "INT",
+      "con": "CON",
+      "str": "FUE",
+      "dex": "DES"
     },
     "Status": {
       "blinded": "Cegado",
@@ -188,6 +207,12 @@
       "SaveTitle": "Evento de Cordura — {level}",
       "SaveMeta": "{ability} {dc} {target} · Fallo −{fail} / Éxito −{ok}",
       "SaveBtn": "Tirar Salvación de Cordura",
+      "SavePass": "éxito",
+      "SaveFail": "fallo",
+      "SaveOutcomeLoss": "{name}: sacó {total} ({result}, −{loss} {abbr})",
+      "SaveOutcomeNone": "{name}: sacó {total} ({result}, sin pérdida)",
+      "CloseCard": "Resolver",
+      "Resolved": "Resuelto",
       "WoundTitle": "Herida Duradera — {name}",
       "WoundBtn": "Tirar Herida ({roll})",
       "WoundResolved": "Resultado {total}: {name}",

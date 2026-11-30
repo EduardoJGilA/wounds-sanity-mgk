@@ -209,9 +209,12 @@
 .wsm-insp-known-val { font-weight: 400; opacity: 0.85; }
 .wsm-insp-group h4 { margin: 0 0 0.25rem; font-size: var(--font-size-13, 13px); border-bottom: 1px solid var(--color-border-light-2, rgba(128, 128, 128, 0.3)); padding-bottom: 2px; }
 .wsm-insp-group ul { list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; gap: 3px; }
-.wsm-insp-group li { display: flex; align-items: center; gap: 0.4rem; padding: 2px 0; font-size: var(--font-size-13, 13px); }
-.wsm-insp-group li span { flex: 1; }
-.wsm-insp-group li small { opacity: 0.7; font-size: var(--font-size-11, 11px); }
+.wsm-insp-group li { display: flex; align-items: center; gap: 0.4rem; padding: 3px 0; font-size: var(--font-size-13, 13px); }
+.wsm-insp-item { flex: 1; min-width: 0; display: flex; flex-direction: column; gap: 1px; }
+.wsm-insp-item-top { display: flex; align-items: baseline; gap: 0.4rem; }
+.wsm-insp-item-top span { flex: 1; }
+.wsm-insp-item-top small { opacity: 0.7; font-size: var(--font-size-11, 11px); white-space: nowrap; }
+.wsm-insp-cure { font-size: var(--font-size-11, 11px); opacity: 0.78; line-height: 1.3; }
 .wsm-mini-btn {
   width: 28px;
   height: 28px;
@@ -291,6 +294,7 @@
   transition-timing-function: cubic-bezier(0.2, 0, 0, 1);
 }
 .wsm-chat-btn:active { transform: scale(0.96); }
+.wsm-chat-close { flex: 0 0 36px; padding: 0; }
 .wsm-chat-claimed {
   display: flex;
   align-items: center;
@@ -306,6 +310,9 @@
 .wsm-form label { display: flex; flex-direction: column; gap: 0.2rem; margin-bottom: 0.4rem; }
 .wsm-card h3 { margin: 0 0 0.25rem; text-wrap: balance; }
 .wsm-card .wsm-bad { color: var(--color-level-error, #b91c1c); font-weight: 600; }
+.wsm-card .wsm-cure-line { margin: 4px 0 0; padding-top: 5px; border-top: 1px solid var(--color-border-light-2, rgba(128, 128, 128, 0.25)); font-size: var(--font-size-12, 12px); line-height: 1.4; }
+.wsm-card .wsm-cure-line i { margin-right: 4px; opacity: 0.8; }
+.wsm-card .wsm-cure-note { margin: 2px 0 0; font-size: var(--font-size-12, 12px); opacity: 0.85; font-style: italic; }
 
 /* ---------- Config & Table Editor AppV2 ---------- */
 .wsm-config-window .window-content { padding: 0; display: flex; flex-direction: column; overflow: hidden; }
