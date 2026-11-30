@@ -213,6 +213,36 @@ export function formatRemainingTime(remainingSec, { minute = 60, hour = 3600, da
 // "1 in 1dN": true when a 1 is rolled. 'always'/'segura' always true.
 export const chance = (spec, rollDie) => !spec ? false : /^segur|^always/i.test(spec) ? true : rollDie(Number(spec.match(/d(\d+)/)?.[1] ?? 1)) === 1;
 
+export function parseChanceDie(spec) {
+  if (!spec) return null;
+  const s = String(spec).trim();
+  if (!s) return null;
+  if (/^segur|^always/i.test(s)) return { always: true, formula: null, sides: 1 };
+  const m = s.match(/(\d*)d(\d+)/i);
+  if (!m) return null;
+  const sides = Math.max(2, Number(m[2]));
+  return { always: false, formula: `${m[1] || '1'}d${sides}`, sides };
+}
+
+export function extractMedicineDc(text) {
+  const body = clean(text);
+  const m = body.match(/(?:medicin[ae]|kit)[^.\n]{0,28}?\b(?:dc|cd)\s*(\d+)/i)
+    ?? body.match(/\b(?:dc|cd)\s*(\d+)\s*(?:medicin[ae])/i);
+  if (!m) return null;
+  const dc = Number(m[1]);
+  return Number.isFinite(dc) && dc >= 5 && dc <= 30 ? dc : null;
+}
+
+// Native dnd5e ActiveEffect.changes for mechanical body-zone effects (mode 1 = MULTIPLY, mode 2 = ADD).
+export function zoneChanges(zoneName, mode) {
+  const n = String(zoneName ?? '').toLowerCase();
+  if (/leg|pierna/.test(n)) {
+    if (mode === 'hurt') return [{ key: 'system.attributes.movement.walk', mode: 2, value: '-10' }];
+    if (mode === 'lost') return [{ key: 'system.attributes.movement.walk', mode: 1, value: '0.5' }];
+  }
+  return [];
+}
+
 // Pick the last positive valid damage type (e.g. fire + slashing -> slashing).
 export function pickDamageType(damages, validTypes) {
   if (!Array.isArray(damages)) return null;

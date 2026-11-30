@@ -25,6 +25,8 @@ export function createConfigAppClass({ ID, TABLE_KEYS, t, getRules, getLang, get
         deleteRow: WsmConfigApp.#onDeleteRow,
         saveTable: WsmConfigApp.#onSaveTable,
         resetDefaults: WsmConfigApp.#onResetDefaults,
+        copyJson: WsmConfigApp.#onCopyJson,
+        pasteJson: WsmConfigApp.#onPasteJson,
         exportConfig: WsmConfigApp.#onExportConfig,
         importConfig: WsmConfigApp.#onImportConfig
       }
@@ -397,6 +399,60 @@ export function createConfigAppClass({ ID, TABLE_KEYS, t, getRules, getLang, get
       this.render();
     }
 
+    async #applyJsonText(text) {
+      if (!text || text.length > MAX_IMPORT_BYTES) return ui.notifications.error(t('ConfigImportError'));
+      try {
+        const parsed = JSON.parse(text);
+        const src = parsed?.rules && typeof parsed.rules === 'object' ? parsed.rules : (!parsed?.tables ? parsed : null);
+        if (src && typeof src === 'object') {
+          this.draftRules = normalizeRules(src);
+          ui.notifications.info(t('ConfigImported'));
+        }
+        if (parsed?.tables && typeof parsed.tables === 'object' && game.user.isGM) {
+          const count = await importTablesBundle(parsed.tables);
+          this.draftTables = null;
+          this.draftEditor = null;
+          ui.notifications.info(t('TablesImported', { n: count }));
+        } else if (!src) {
+          throw new Error('invalid');
+        }
+        this.render();
+      } catch {
+        ui.notifications.error(t('ConfigImportError'));
+      }
+    }
+
+    static async #onCopyJson() {
+      this.#captureFormState();
+      const payload = JSON.stringify({
+        version: 2,
+        rules: this.draftRules ?? getRules(),
+        tables: exportTablesBundle()
+      }, null, 2);
+      try {
+        await navigator.clipboard.writeText(payload);
+        ui.notifications.info(t('UI.copiedJson'));
+      } catch {
+        WsmConfigApp.#onExportConfig.call(this);
+      }
+    }
+
+    static async #onPasteJson() {
+      let text = '';
+      try { text = (await navigator.clipboard.readText()).trim(); } catch { /* clipboard read blocked */ }
+      if (!text || !text.startsWith('{')) {
+        const entered = await DialogV2.prompt({
+          window: { title: t('UI.pasteJson'), icon: 'fa-solid fa-paste' },
+          content: `<p>${t('UI.pasteJsonHint')}</p><textarea name="json" rows="8" style="width:100%;font-family:monospace;"></textarea>`,
+          ok: { label: t('Apply'), callback: (ev, btn) => btn.form.elements.json.value.trim() },
+          rejectClose: false
+        });
+        if (!entered) return;
+        text = entered;
+      }
+      await this.#applyJsonText(text);
+    }
+
     static #onExportConfig() {
       this.#captureFormState();
       const payload = JSON.stringify({
@@ -421,25 +477,7 @@ export function createConfigAppClass({ ID, TABLE_KEYS, t, getRules, getLang, get
       input.addEventListener('change', async () => {
         const file = input.files?.[0];
         if (!file || file.size > MAX_IMPORT_BYTES) return ui.notifications.error(t('ConfigImportError'));
-        try {
-          const parsed = JSON.parse(await file.text());
-          const src = parsed?.rules && typeof parsed.rules === 'object' ? parsed.rules : (!parsed?.tables ? parsed : null);
-          if (src && typeof src === 'object') {
-            this.draftRules = normalizeRules(src);
-            ui.notifications.info(t('ConfigImported'));
-          }
-          if (parsed?.tables && typeof parsed.tables === 'object' && game.user.isGM) {
-            const count = await importTablesBundle(parsed.tables);
-            this.draftTables = null;
-            this.draftEditor = null;
-            ui.notifications.info(t('TablesImported', { n: count }));
-          } else if (!src) {
-            throw new Error('invalid');
-          }
-          this.render();
-        } catch {
-          ui.notifications.error(t('ConfigImportError'));
-        }
+        await this.#applyJsonText(await file.text());
       });
       input.click();
     }

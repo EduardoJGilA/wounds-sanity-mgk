@@ -4,9 +4,9 @@ import ES_LANG from '../lang/es.json';
 import { getDefaultData } from './data.js';
 import {
   DEFAULT_RULES, EVENT_KEYS,
-  applySanity, canCure, chance, clean, extractDuration, formatRemainingTime, formatTags, gravity, hpNote,
-  injuryRoll, knownAdv, levelKey, normalizeRules, parseChatCommand, parseLoss, parseRecovery,
-  parseTags, pickDamageType, spellKind, stripHtml, tierKey, tierRank
+  applySanity, canCure, clean, extractDuration, extractMedicineDc, formatRemainingTime, formatTags, gravity, hpNote,
+  injuryRoll, knownAdv, levelKey, normalizeRules, parseChanceDie, parseChatCommand, parseLoss, parseRecovery,
+  parseTags, pickDamageType, spellKind, stripHtml, tierKey, tierRank, zoneChanges
 } from './logic.js';
 import { createConfigAppClass } from './config-app.js';
 
@@ -31,8 +31,12 @@ const DMG = ['acid', 'bludgeoning', 'cold', 'fire', 'force', 'lightning', 'necro
 const BLEED = ['slashing', 'piercing', 'bludgeoning'];
 const TABLE_KEYS = [...DMG.map(d => `injury.${d}`), 'phobias', 'manias', 'episodes', 'zone', 'head'];
 const ICON = { injury: 'icons/svg/blood.svg', limb: 'icons/svg/bones.svg', scar: 'icons/svg/bones.svg', trait: 'icons/svg/terror.svg', episode: 'icons/svg/daze.svg', limit: 'icons/svg/skull.svg' };
-const rollDie = n => Math.ceil(Math.random() * n);
 const roll = async f => (await new Roll(String(f)).evaluate()).total;
+async function rollVisible(formula) {
+  const r = await new Roll(String(formula)).evaluate();
+  if (game.dice3d?.showForRoll) await game.dice3d.showForRoll(r, game.user, true);
+  return r.total;
+}
 const tierLabel = tier => t(`Tier.${tierKey(tier)}`);
 
 // Reads Simple Calendar Reborn custom day/hour/minute lengths when active, else standard 60/3600/86400.
@@ -206,7 +210,7 @@ function durationFlags(n, unit) {
   };
 }
 
-async function addEffect(actor, { kind, name, text, tier = 'none', statuses = [], duration = null, data = {} }) {
+async function addEffect(actor, { kind, name, text, tier = 'none', statuses = [], duration = null, changes = [], data = {} }) {
   let d = {}, extra = {};
   if (duration) {
     const n = await roll(duration.formula);
@@ -214,7 +218,7 @@ async function addEffect(actor, { kind, name, text, tier = 'none', statuses = []
     extra = durationFlags(n, duration.unit);
   }
   const [e] = await actor.createEmbeddedDocuments('ActiveEffect', [{
-    name, img: ICON[kind], description: text, statuses, duration: d,
+    name, img: ICON[kind], description: text, statuses, duration: d, changes,
     flags: { [ID]: { kind, tier: tierKey(tier), statuses, ...extra, ...data } }
   }]);
   return e;
@@ -246,6 +250,23 @@ const eligible = a => {
   return ({ pc: ['character'], all: ['character', 'npc'], none: [] })[r.injuryTargets]?.includes(a?.type);
 };
 
+async function applyLimbLoss(actor, z, type, rules) {
+  const lines = [];
+  await addEffect(actor, {
+    kind: 'limb', name: `${t('LimbLost')}: ${z.name}`, text: z.lost, tier: 'permanent',
+    changes: zoneChanges(z.name, 'lost'), data: { perm: 'limb' }
+  });
+  lines.push(`<p class="wsm-bad">${t('LimbLost')}: <b>${esc(z.name)}</b> — ${esc(z.lost)}</p>`);
+  if (BLEED.includes(type)) {
+    await addEffect(actor, {
+      kind: 'injury', name: t('Bleeding'), text: t('BleedingText'), tier: 'minor',
+      data: { bleeding: true }
+    });
+    lines.push(`<p class="wsm-bad">${t('BleedingText')}</p>`);
+  }
+  return lines;
+}
+
 async function applyInjury(actor, { type, crit = false, over = 0, rawRoll = null }) {
   const rules = getRules();
   const { formula, mod } = injuryRoll({ crit, overflow: over, maxHp: actor.system.attributes.hp.max }, rules);
@@ -260,7 +281,7 @@ async function applyInjury(actor, { type, crit = false, over = 0, rawRoll = null
   ];
   const tags = d.tags;
   const dur = extractDuration(d.text, tags);
-  let lost = false, inj = null;
+  let lost = false, inj = null, pendingLimb = null;
   if (tags.cure !== null) {
     const tk = tierKey(tags.cure);
     const perm = tk === 'permanent' ? (tags.statuses.includes('blinded') ? 'blind' : tags.statuses.includes('deafened') ? 'deaf' : null) : null;
@@ -277,15 +298,24 @@ async function applyInjury(actor, { type, crit = false, over = 0, rawRoll = null
     if (tags.limb) {
       const z = await drawZone();
       if (z) {
-        lost = chance(tags.limb, rollDie);
-        await addEffect(actor, { kind: 'limb', name: `${t('LimbHurt')}: ${z.name}`, text: z.hurt, tier: tk, data: { parent: inj.id } });
+        await addEffect(actor, {
+          kind: 'limb', name: `${t('LimbHurt')}: ${z.name}`, text: z.hurt, tier: tk,
+          changes: zoneChanges(z.name, 'hurt'), data: { parent: inj.id }
+        });
         lines.push(`<p>${t('LimbHurt')}: <b>${esc(z.name)}</b> — ${esc(z.hurt)}</p>`);
-        if (lost) {
-          await addEffect(actor, { kind: 'limb', name: `${t('LimbLost')}: ${z.name}`, text: z.lost, tier: 'permanent', data: { perm: 'limb' } });
-          lines.push(`<p class="wsm-bad">${t('LimbLost')}: <b>${esc(z.name)}</b> — ${esc(z.lost)}</p>`);
-          if (BLEED.includes(type)) {
-            await addEffect(actor, { kind: 'injury', name: t('Bleeding'), text: t('BleedingText'), tier: 'minor' });
-            lines.push(`<p class="wsm-bad">${t('BleedingText')}</p>`);
+        const die = parseChanceDie(tags.limb);
+        if (die?.always) {
+          lost = true;
+          lines.push(...await applyLimbLoss(actor, z, type, rules));
+        } else if (die?.formula) {
+          if (rules.playerRollsInjury) {
+            pendingLimb = { z, formula: die.formula, type };
+          } else {
+            const rolled = await rollVisible(die.formula);
+            if (rolled === 1) {
+              lost = true;
+              lines.push(...await applyLimbLoss(actor, z, type, rules));
+            }
           }
         }
       }
@@ -294,6 +324,17 @@ async function applyInjury(actor, { type, crit = false, over = 0, rawRoll = null
   await say(lines.join(''), actor);
   if (inj && dur && rules.playerRollsInjury) {
     await postDurationCard(actor, inj, dur);
+  }
+  if (pendingLimb) {
+    await postActionCard({
+      kind: 'limbRisk',
+      actorUuid: actor.uuid,
+      actorName: actor.name,
+      zone: pendingLimb.z,
+      dmgType: pendingLimb.type,
+      formula: pendingLimb.formula,
+      resolved: null
+    }, actor);
   }
   if (rules.sanityEnabled) {
     const sanLvl = lost && rules.limbSanityLevel >= 0 ? rules.limbSanityLevel
@@ -340,26 +381,87 @@ function triggerInjury(actor, hit) {
   return getRules().playerRollsInjury ? postWoundCard(actor, hit) : applyInjury(actor, hit);
 }
 
+async function applyScar(actor, horrible) {
+  const z = await drawZone();
+  if (!z) return null;
+  await addEffect(actor, horrible
+    ? { kind: 'scar', name: `${t('ScarHorrible')}: ${z.name}`, text: z.horrible, tier: 'permanent', data: { perm: 'scar', zone: z.name } }
+    : { kind: 'scar', name: `${t('Scar')}: ${z.name}`, text: t('ScarText'), tier: 'none' });
+  return z;
+}
+
 async function cureEffect(actor, effect, { silent = false, spellName = '', reasonText = '' } = {}) {
+  const rules = getRules();
   const f = effect.flags[ID] ?? {};
   const headline = reasonText || (spellName
     ? t('CuredBySpell', { name: esc(actor.name), effect: esc(effect.name), spell: esc(spellName) })
     : t('Cured', { name: esc(actor.name), effect: esc(effect.name) }));
   const lines = [`<p>${headline}</p>`];
-  const horrible = chance(f.horrible, rollDie), scar = horrible || chance(f.scar, rollDie);
-  if (scar) {
-    const z = await drawZone();
-    if (z) {
-      await addEffect(actor, horrible
-        ? { kind: 'scar', name: `${t('ScarHorrible')}: ${z.name}`, text: z.horrible, tier: 'permanent', data: { perm: 'scar', zone: z.name } }
-        : { kind: 'scar', name: `${t('Scar')}: ${z.name}`, text: t('ScarText'), tier: 'none' });
-      lines.push(`<p>${horrible ? t('ScarHorrible') : t('Scar')}: <b>${esc(z.name)}</b></p>`);
+
+  const horDie = parseChanceDie(f.horrible);
+  const scrDie = parseChanceDie(f.scar);
+  let pendingScar = null;
+  if (horDie?.always) {
+    const z = await applyScar(actor, true);
+    if (z) lines.push(`<p>${t('ScarHorrible')}: <b>${esc(z.name)}</b></p>`);
+  } else if (horDie?.formula) {
+    if (rules.playerRollsInjury) {
+      pendingScar = { formula: horDie.formula, horrible: true, fallbackAlways: !!scrDie?.always };
+    } else if ((await rollVisible(horDie.formula)) === 1) {
+      const z = await applyScar(actor, true);
+      if (z) lines.push(`<p>${t('ScarHorrible')}: <b>${esc(z.name)}</b></p>`);
+    } else if (scrDie?.always) {
+      const z = await applyScar(actor, false);
+      if (z) lines.push(`<p>${t('Scar')}: <b>${esc(z.name)}</b></p>`);
+    }
+  } else if (scrDie?.always) {
+    const z = await applyScar(actor, false);
+    if (z) lines.push(`<p>${t('Scar')}: <b>${esc(z.name)}</b></p>`);
+  } else if (scrDie?.formula) {
+    if (rules.playerRollsInjury) {
+      pendingScar = { formula: scrDie.formula, horrible: false, fallbackAlways: false };
+    } else if ((await rollVisible(scrDie.formula)) === 1) {
+      const z = await applyScar(actor, false);
+      if (z) lines.push(`<p>${t('Scar')}: <b>${esc(z.name)}</b></p>`);
     }
   }
+
   if (f.perm === 'scar' && f.zone) await addEffect(actor, { kind: 'scar', name: `${t('Scar')}: ${f.zone}`, text: t('ScarText'), tier: 'none' });
+  const effectName = effect.name;
   const kids = actor.effects.filter(e => e.getFlag(ID, 'parent') === effect.id).map(e => e.id);
   await actor.deleteEmbeddedDocuments('ActiveEffect', [effect.id, ...kids]);
   if (!silent) await say(lines.join(''), actor);
+  if (pendingScar) {
+    await postActionCard({
+      kind: 'scarRisk',
+      actorUuid: actor.uuid,
+      actorName: actor.name,
+      effectName,
+      formula: pendingScar.formula,
+      horrible: pendingScar.horrible,
+      fallbackAlways: pendingScar.fallbackAlways,
+      resolved: null
+    }, actor);
+  }
+}
+
+async function treatWithMedicine(actor, effect) {
+  const dc = effect.getFlag(ID, 'bleeding') ? 15 : (extractMedicineDc(effect.description) ?? 15);
+  const treater = resolveClickActor() ?? actor;
+  const rolls = await treater.rollSkill?.(
+    { skill: 'med', target: dc },
+    { configure: false },
+    { data: { flavor: `${t('MedBtn', { dc: t('DC'), target: dc })} · ${esc(actor.name)}: ${esc(effect.name)}` } }
+  );
+  const r = rolls?.[0];
+  if (!r) return false;
+  const ok = r.isSuccess ?? r.total >= dc;
+  if (ok) {
+    request('medicineSuccess', { uuid: actor.uuid, effectId: effect.id, treaterName: treater.name, dc });
+    return true;
+  }
+  await say(`<p>${t('MedFailed', { treater: esc(treater.name), name: esc(actor.name), effect: esc(effect.name), dc: t('DC'), target: dc })}</p>`, treater);
+  return false;
 }
 
 /* ---------- sanity ---------- */
@@ -502,6 +604,36 @@ function renderCardHtml(card) {
       ${actionBlock}
     </div>`;
   }
+  if (card.kind === 'limbRisk') {
+    const zName = card.zone?.name ?? '';
+    const actionBlock = card.resolved
+      ? `<div class="wsm-chat-claimed"><i class="fa-solid ${card.resolved.lost ? 'fa-skull' : 'fa-check'}"></i> ${esc(card.resolved.lost ? t('Chat.LimbLost', { zone: zName }) : t('Chat.LimbSaved', { roll: card.resolved.roll, zone: zName }))}</div>`
+      : `<div class="wsm-chat-actions"><button type="button" class="wsm-chat-btn wsm-chat-primary" data-wsm-card-action="rollLimb"><i class="fa-solid fa-dice-d20"></i> ${esc(t('Chat.LimbBtn', { formula: card.formula }))}</button></div>`;
+    return `<div class="wsm-chat-card wsm-chat-wound">
+      <div class="wsm-chat-head">
+        <i class="fa-solid fa-bone"></i>
+        <span class="wsm-chat-title">${esc(t('Chat.LimbTitle', { zone: zName }))}</span>
+        <span class="wsm-chat-badge">${esc(card.formula)}</span>
+      </div>
+      <p class="wsm-chat-desc">${esc(t('Chat.LimbDesc', { name: card.actorName, zone: zName }))}</p>
+      ${actionBlock}
+    </div>`;
+  }
+  if (card.kind === 'scarRisk') {
+    const kindLbl = card.horrible ? t('ScarHorrible') : t('Scar');
+    const actionBlock = card.resolved
+      ? `<div class="wsm-chat-claimed"><i class="fa-solid fa-check"></i> ${esc(card.resolved.scar ? t('Chat.ScarLeft', { kind: card.resolved.kind, zone: card.resolved.zone }) : t('Chat.ScarNone', { roll: card.resolved.roll }))}</div>`
+      : `<div class="wsm-chat-actions"><button type="button" class="wsm-chat-btn wsm-chat-primary" data-wsm-card-action="rollScar"><i class="fa-solid fa-dice-d20"></i> ${esc(t('Chat.ScarBtn', { formula: card.formula }))}</button></div>`;
+    return `<div class="wsm-chat-card">
+      <div class="wsm-chat-head">
+        <i class="fa-solid fa-bandage"></i>
+        <span class="wsm-chat-title">${esc(t('Chat.ScarTitle', { effect: card.effectName }))}</span>
+        <span class="wsm-chat-badge">${esc(card.formula)}</span>
+      </div>
+      <p class="wsm-chat-desc">${esc(t('Chat.ScarDesc', { name: card.actorName, kind: kindLbl.toLowerCase() }))}</p>
+      ${actionBlock}
+    </div>`;
+  }
   if (card.kind === 'sanity') {
     const rules = getRules();
     const L = rules.loss[card.level] ?? rules.loss[0];
@@ -590,6 +722,24 @@ async function handleCardClick(message, mode) {
     const r = await new Roll(card.formula).evaluate();
     if (game.dice3d?.showForRoll) await game.dice3d.showForRoll(r, game.user, true);
     request('resolveDurationCard', { messageId: message.id, value: Math.max(1, r.total) });
+    return;
+  }
+  if (mode === 'rollLimb' && card.kind === 'limbRisk') {
+    if (card.resolved) return;
+    const actor = await fromUuid(card.actorUuid);
+    if (!actor) return;
+    if (!game.user.isGM && !actor.isOwner) return ui.notifications.warn(t('Chat.OwnerOnly', { name: actor.name }));
+    const rolled = await rollVisible(card.formula);
+    request('resolveLimbCard', { messageId: message.id, rawRoll: rolled });
+    return;
+  }
+  if (mode === 'rollScar' && card.kind === 'scarRisk') {
+    if (card.resolved) return;
+    const actor = await fromUuid(card.actorUuid);
+    if (!actor) return;
+    if (!game.user.isGM && !actor.isOwner) return ui.notifications.warn(t('Chat.OwnerOnly', { name: actor.name }));
+    const rolled = await rollVisible(card.formula);
+    request('resolveScarCard', { messageId: message.id, rawRoll: rolled });
     return;
   }
   let actors = [];
@@ -712,6 +862,67 @@ const OPS = {
     }
     const next = { ...card, resolved: { value: n, label } };
     await msg.update({ content: renderCardHtml(next), [`flags.${ID}.card`]: next });
+  },
+  async resolveLimbCard({ messageId, rawRoll }) {
+    const msg = game.messages.get(messageId), card = msg?.getFlag(ID, 'card');
+    if (!card || card.kind !== 'limbRisk' || card.resolved) return;
+    const actor = await fromUuid(card.actorUuid);
+    if (!actor) return;
+    const lost = Number(rawRoll) === 1;
+    const rules = getRules();
+    if (lost) {
+      const lines = await applyLimbLoss(actor, card.zone, card.dmgType, rules);
+      await say(lines.join(''), actor);
+      if (rules.sanityEnabled && rules.limbSanityLevel >= 0) {
+        if (rules.playerRollsInjury) await postActionCard({ kind: 'sanity', level: rules.limbSanityLevel, horror: t('ReasonLimb') });
+        else await sanityEvent(actor, rules.limbSanityLevel, '', t('ReasonLimb'));
+      }
+    }
+    const next = { ...card, resolved: { roll: Number(rawRoll), lost } };
+    await msg.update({ content: renderCardHtml(next), [`flags.${ID}.card`]: next });
+  },
+  async resolveScarCard({ messageId, rawRoll }) {
+    const msg = game.messages.get(messageId), card = msg?.getFlag(ID, 'card');
+    if (!card || card.kind !== 'scarRisk' || card.resolved) return;
+    const actor = await fromUuid(card.actorUuid);
+    if (!actor) return;
+    const rolled = Number(rawRoll);
+    let resolved = { roll: rolled, scar: false, kind: '', zone: '' };
+    if (rolled === 1) {
+      const z = await applyScar(actor, card.horrible);
+      if (z) resolved = { roll: rolled, scar: true, kind: card.horrible ? t('ScarHorrible') : t('Scar'), zone: z.name };
+    } else if (card.fallbackAlways) {
+      const z = await applyScar(actor, false);
+      if (z) resolved = { roll: rolled, scar: true, kind: t('Scar'), zone: z.name };
+    }
+    const next = { ...card, resolved };
+    await msg.update({ content: renderCardHtml(next), [`flags.${ID}.card`]: next });
+  },
+  async medicineSuccess({ uuid, effectId, treaterName, dc }) {
+    const a = await fromUuid(uuid), e = a?.effects.get(effectId);
+    if (!a || !e?.getFlag(ID, 'kind')) return;
+    const exp = e.getFlag(ID, 'expiresAt');
+    const remDays = e.getFlag(ID, 'remainingDays');
+    const isBleeding = !!e.getFlag(ID, 'bleeding');
+    const units = calendarUnits();
+    if (!isBleeding && Number.isFinite(exp)) {
+      const nextExp = exp - units.day;
+      const now = game.time?.worldTime ?? 0;
+      if (nextExp > now) {
+        const fmt = formatRemainingTime(nextExp - now, units);
+        const badge = fmt ? `${fmt.value}${t(`UnitShort.${fmt.unit}`)}` : '';
+        await e.update({ [`flags.${ID}.expiresAt`]: nextExp, [`flags.${ID}.durationBadge`]: badge });
+        await say(`<p>${t('MedReduced', { treater: esc(treaterName), name: esc(a.name), effect: esc(e.name), dc: t('DC'), target: dc, remaining: badge })}</p>`, a);
+        return;
+      }
+    } else if (!isBleeding && Number.isFinite(remDays) && remDays > 1) {
+      const next = remDays - 1;
+      const badge = `${next}${t('UnitShort.days')}`;
+      await e.update({ [`flags.${ID}.remainingDays`]: next, [`flags.${ID}.durationBadge`]: badge });
+      await say(`<p>${t('MedReduced', { treater: esc(treaterName), name: esc(a.name), effect: esc(e.name), dc: t('DC'), target: dc, remaining: badge })}</p>`, a);
+      return;
+    }
+    await cureEffect(a, e, { reasonText: t('CuredByMedicine', { name: esc(a.name), effect: esc(e.name), treater: esc(treaterName) }) });
   }
 };
 function request(op, args) {
@@ -800,9 +1011,14 @@ async function openSanityInspector(actor) {
   const s = getSan(actor), gm = game.user.isGM, owner = actor.isOwner || gm, R = rules.recovery;
   const wounds = fx(actor, ['injury', 'limb', 'scar']);
   const mind = fx(actor, ['trait', 'episode', 'limit']);
-  const renderList = (items, title) => `<div class="wsm-insp-group"><h4>${esc(title)}</h4>${
+  const renderList = (items, title, allowMed = false) => `<div class="wsm-insp-group"><h4>${esc(title)}</h4>${
     items.length
-      ? `<ul>${items.map(e => `<li data-tooltip="${esc(stripHtml(e.description))}"><span>${esc(e.name)}</span>${tierKey(e.getFlag(ID, 'tier')) !== 'none' ? `<small>${esc(tierLabel(e.getFlag(ID, 'tier')))}</small>` : ''}${gm ? `<button type="button" class="wsm-mini-btn" data-wsm-cure="${esc(e.id)}" data-tooltip="${esc(t('Treat'))}"><i class="fa-solid fa-kit-medical"></i></button>` : ''}</li>`).join('')}</ul>`
+      ? `<ul>${items.map(e => {
+          const medDc = allowMed ? (e.getFlag(ID, 'bleeding') ? 15 : extractMedicineDc(e.description)) : null;
+          const durBadge = e.getFlag(ID, 'durationBadge');
+          const meta = [tierKey(e.getFlag(ID, 'tier')) !== 'none' ? tierLabel(e.getFlag(ID, 'tier')) : '', durBadge || ''].filter(Boolean).join(' · ');
+          return `<li data-tooltip="${esc(stripHtml(e.description))}"><span>${esc(e.name)}</span>${meta ? `<small>${esc(meta)}</small>` : ''}${medDc ? `<button type="button" class="wsm-mini-btn" data-wsm-med="${esc(e.id)}" data-tooltip="${esc(t('MedBtn', { dc: t('DC'), target: medDc }))}"><i class="fa-solid fa-stethoscope"></i></button>` : ''}${gm ? `<button type="button" class="wsm-mini-btn" data-wsm-cure="${esc(e.id)}" data-tooltip="${esc(t('Treat'))}"><i class="fa-solid fa-kit-medical"></i></button>` : ''}</li>`;
+        }).join('')}</ul>`
       : `<p class="wsm-none">—</p>`
   }</div>`;
 
@@ -828,8 +1044,8 @@ async function openSanityInspector(actor) {
           : `<span class="wsm-insp-known-val">${esc(s.known.join(', ') || '—')}</span>`}
       </label>
     ` : ''}
-    ${rules.woundsEnabled ? renderList(wounds, t('Injuries')) : ''}
-    ${rules.sanityEnabled ? renderList(mind, t('Mind')) : ''}
+    ${rules.woundsEnabled ? renderList(wounds, t('Injuries'), true) : ''}
+    ${rules.sanityEnabled ? renderList(mind, t('Mind'), false) : ''}
   </div>`;
 
   const res = await DialogV2.prompt({
@@ -849,6 +1065,11 @@ async function openSanityInspector(actor) {
     },
     render: (ev, dialog) => {
       const root = dialog.element;
+      root.querySelectorAll('[data-wsm-med]').forEach(b => b.addEventListener('click', async e => {
+        e.preventDefault();
+        const eff = actor.effects.get(b.dataset.wsmMed);
+        if (eff && await treatWithMedicine(actor, eff)) dialog.close();
+      }));
       root.querySelectorAll('[data-wsm-cure]').forEach(b => b.addEventListener('click', async e => {
         e.preventDefault();
         await request('cure', { uuid: actor.uuid, effectId: b.dataset.wsmCure });

@@ -1,9 +1,10 @@
 import assert from 'node:assert/strict';
 import fs from 'node:fs';
 import {
-  DEFAULT_RULES, parseTags, formatTags, clean, extractDuration, formatRemainingTime, chance, injuryRoll, pickDamageType, spellKind,
+  DEFAULT_RULES, parseTags, formatTags, clean, extractDuration, extractMedicineDc,
+  formatRemainingTime, chance, parseChanceDie, injuryRoll, pickDamageType, spellKind,
   canCure, hpNote, levelKey, crossed, gravity, parseLoss, parseRecovery,
-  knownAdv, applySanity, tierRank, tierKey, normalizeRules, parseChatCommand
+  knownAdv, applySanity, tierRank, tierKey, normalizeRules, parseChatCommand, zoneChanges
 } from './src/logic.js';
 import { DATA, DATA_EN, DATA_ES, getDefaultData } from './src/data.js';
 
@@ -168,5 +169,18 @@ const DMG_TEST = ['acid', 'bludgeoning', 'cold', 'fire', 'force', 'lightning', '
 assert.equal(pickDamageType([{ type: 'slashing', value: 12 }, { type: 'fire', value: 4 }], DMG_TEST), 'fire');
 assert.equal(pickDamageType([{ type: 'slashing', value: 10 }, { type: 'fire', value: 0 }], DMG_TEST), 'slashing');
 assert.equal(pickDamageType([{ type: 'healing', value: 10 }], DMG_TEST), null);
+
+// Chance die, Medicine DC & mechanical zone changes
+assert.deepEqual(parseChanceDie('1d8'), { always: false, formula: '1d8', sides: 8 });
+assert.deepEqual(parseChanceDie('always'), { always: true, formula: null, sides: 1 });
+assert.deepEqual(parseChanceDie('segura'), { always: true, formula: null, sides: 1 });
+assert.equal(parseChanceDie(null), null);
+assert.equal(extractMedicineDc('Medicine DC 15 with a kit'), 15);
+assert.equal(extractMedicineDc('Sin magia: kit de herbolario (Medicina CD 17)'), 17);
+assert.equal(extractMedicineDc('Without magic: DC 10 Medicine'), 10);
+assert.equal(extractMedicineDc('Sin efecto.'), null);
+assert.deepEqual(zoneChanges('Leg (dominant side)', 'hurt'), [{ key: 'system.attributes.movement.walk', mode: 2, value: '-10' }]);
+assert.deepEqual(zoneChanges('Pierna (lado hábil)', 'lost'), [{ key: 'system.attributes.movement.walk', mode: 1, value: '0.5' }]);
+assert.deepEqual(zoneChanges('Arm (dominant side)', 'hurt'), []);
 
 console.log('ok');
