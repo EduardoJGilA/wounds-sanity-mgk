@@ -11,10 +11,16 @@ Lingering injuries by damage type when dropping to 0 HP and a Call of Cthulhu–
 - Spell-aware healing prompt (*Cure Wounds*, *Lesser/Greater Restoration*, *Heal*, *Regenerate*, plus custom `[Spell: id]` overrides).
 
 ### Sanity
-- Embedded sheet panel showing Sanity (0–100), editable max, sanity level, wounds, mind traits (phobias, manias, episodes), and known horrors.
-- GM Sanity Event dialog (token controls or sheet button): configurable save ability, 5 event levels (Minor–Extreme), fixed fail/success loss, and automatic advantage for known horrors.
+- **Native D&D 5e Ability Stat (`SAN`)**: integrates directly into the `.ability-scores` header block alongside STR–CHA (enhances `dnd5e`'s optional Sanity Score if enabled, or injects a matching native ability badge if disabled). Click `SAN` to inspect Sanity, Known Horrors, Relief, and active Wounds/Mind effects.
+- **Zero-clutter Wounds & Mind Pills**: active injuries, phobias, manias, and episodes appear as compact pills on the sheet only when present.
+- **Interactive Slash Chat Commands** (English & Spanish):
+  - `/therapy [n]` (`/terapia [n]`): posts an interactive Therapy card with a **Claim Therapy (+n)** button.
+  - `/milestone [n]` (`/hito [n]`): posts an interactive Milestone card (**Claim Milestone (+n)** + resets Long Rest cooldown).
+  - `/relief [n]` (`/alivio [n]`): posts a Relief card (GM) or claims Relief directly (Player).
+  - `/sanity [minor|moderate|strong|severe|extreme] [horror]` (`/cordura ...`): posts an interactive **Roll Sanity Save** chat card (or opens the Sanity Event dialog with no args).
+  - `/wound [damageType]` (`/herida [tipo]`): rolls an injury on selected token(s) or opens the picker.
+  - `/wsmhelp`: whispers the command summary.
 - Crossing configurable thresholds (default `80/60/40/20`) grants phobias/manias; single-hit loss ≥ threshold triggers temporary madness; lowest threshold triggers indefinite madness and lowers max sanity.
-- Recovery options: Long Rest, Relief, Milestone, Therapy, and *Greater Restoration*.
 
 ### Full Customization UI
 Open **Configure Settings → Wounds & Sanity MGK → Configure Wounds, Sanity & Tables** (or the sliders button in Token Controls):

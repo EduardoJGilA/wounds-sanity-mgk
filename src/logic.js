@@ -253,3 +253,64 @@ export function applySanity(state, delta, { horror = '' } = {}, rules = DEFAULT_
   }
   return { state: s, res };
 }
+
+// Slash chat commands (EN primary + ES aliases)
+const CMD_MAP = {
+  therapy: 'therapy', terapia: 'therapy',
+  milestone: 'milestone', hito: 'milestone',
+  relief: 'relief', alivio: 'relief',
+  sanity: 'sanity', cordura: 'sanity',
+  wound: 'wound', herida: 'wound',
+  wsmhelp: 'help'
+};
+const EVENT_ALIAS = {
+  '1': 0, minor: 0, leve: 0,
+  '2': 1, moderate: 1, moderado: 1,
+  '3': 2, strong: 2, fuerte: 2,
+  '4': 3, severe: 3, severo: 3,
+  '5': 4, extreme: 4, extremo: 4
+};
+const DMG_ALIAS = {
+  acid: 'acid', acido: 'acid', 'ácido': 'acid',
+  bludgeoning: 'bludgeoning', contundente: 'bludgeoning',
+  cold: 'cold', frio: 'cold', 'frío': 'cold',
+  fire: 'fire', fuego: 'fire',
+  force: 'force', fuerza: 'force',
+  lightning: 'lightning', relampago: 'lightning', 'relámpago': 'lightning', rayo: 'lightning',
+  necrotic: 'necrotic', necrotico: 'necrotic', 'necrótico': 'necrotic',
+  piercing: 'piercing', perforante: 'piercing',
+  poison: 'poison', veneno: 'poison',
+  psychic: 'psychic', psiquico: 'psychic', 'psíquico': 'psychic',
+  radiant: 'radiant', radiante: 'radiant',
+  slashing: 'slashing', cortante: 'slashing',
+  thunder: 'thunder', trueno: 'thunder'
+};
+
+export function parseChatCommand(raw) {
+  const txt = String(raw ?? '').trim();
+  if (!txt.startsWith('/')) return null;
+  const m = txt.match(/^\/([a-záéíóúñ]+)(?:\s+(.*))?$/i);
+  if (!m) return null;
+  const cmd = CMD_MAP[m[1].toLowerCase()];
+  if (!cmd) return null;
+  const rest = (m[2] ?? '').trim();
+  if (cmd === 'help' || /^(help|ayuda|\?)$/i.test(rest)) return { cmd: 'help' };
+  if (cmd === 'therapy' || cmd === 'milestone' || cmd === 'relief') {
+    const n = rest ? Number(rest.replace(/^\+/, '')) : null;
+    const amount = Number.isFinite(n) && n > 0 ? Math.min(100, Math.trunc(n)) : null;
+    return { cmd, amount };
+  }
+  if (cmd === 'sanity') {
+    if (!rest) return { cmd: 'sanity', level: null, horror: '' };
+    const [first, ...more] = rest.split(/\s+/);
+    const level = EVENT_ALIAS[first.toLowerCase()];
+    if (level !== undefined) return { cmd: 'sanity', level, horror: more.join(' ').trim() };
+    return { cmd: 'sanity', level: null, horror: rest };
+  }
+  if (cmd === 'wound') {
+    if (!rest) return { cmd: 'wound', type: null };
+    const type = DMG_ALIAS[rest.toLowerCase()] ?? null;
+    return { cmd: 'wound', type };
+  }
+  return null;
+}

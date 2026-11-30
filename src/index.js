@@ -3,8 +3,8 @@ import { getDefaultData } from './data.js';
 import {
   DEFAULT_RULES, EVENT_KEYS,
   applySanity, canCure, chance, clean, gravity, hpNote, injuryRoll, knownAdv,
-  levelKey, normalizeRules, parseLoss, parseRecovery, parseTags, spellKind,
-  stripHtml, tierKey, tierRank
+  levelKey, normalizeRules, parseChatCommand, parseLoss, parseRecovery, parseTags,
+  spellKind, stripHtml, tierKey, tierRank
 } from './logic.js';
 import { createConfigAppClass } from './config-app.js';
 
@@ -24,7 +24,7 @@ const tierLabel = tier => t(`Tier.${tierKey(tier)}`);
 
 const say = (content, actor, whisperGM = false) => ChatMessage.create({
   content: `<div class="wsm-card">${content}</div>`,
-  speaker: ChatMessage.getSpeaker({ actor }),
+  speaker: actor ? ChatMessage.getSpeaker({ actor }) : ChatMessage.getSpeaker(),
   ...(whisperGM ? { whisper: game.users.filter(u => u.isGM).map(u => u.id) } : {})
 });
 
@@ -255,9 +255,9 @@ async function syncLimit(actor, value) {
 
 async function sanityEvent(actor, idx, horror = '', reason = '') {
   const rules = getRules();
-  if (!rules.sanityEnabled) return;
+  if (!rules.sanityEnabled) return false;
   const L = rules.loss[idx];
-  if (!L) return;
+  if (!L) return false;
   const s = getSan(actor);
   const advantage = knownAdv(idx, horror, s.known, rules);
   const rolls = await actor.rollSavingThrow(
@@ -266,33 +266,187 @@ async function sanityEvent(actor, idx, horror = '', reason = '') {
     { data: { flavor: `${t('SanSave')} · ${t(`Event.${EVENT_KEYS[idx]}`)} (${t('DC')} ${L.dc})${horror ? ` · ${esc(horror)}` : ''}${advantage ? ` · ${t('KnownAdv')}` : ''}` } }
   );
   const r = rolls?.[0];
-  if (!r) return;
+  if (!r) return false;
   const ok = r.isSuccess ?? r.total >= L.dc;
   const loss = ok ? L.ok : L.fail;
   if (loss) await changeSanity(actor, -loss, { horror, reason: reason || t(`Event.${EVENT_KEYS[idx]}`) });
   else await say(`<p>${t('NoLoss', { name: esc(actor.name) })}</p>`, actor);
+  return true;
 }
 
 /* ---------- recovery ---------- */
-async function recover(actor, what) {
+async function recover(actor, what, customAmount = null) {
   const rules = getRules();
-  if (!rules.sanityEnabled) return;
+  if (!rules.sanityEnabled) return false;
   const R = rules.recovery, s = getSan(actor);
+  const amt = customAmount ?? R[what] ?? 0;
   if (what === 'relief') {
-    if (s.reliefUsed) return ui.notifications.warn(t('ReliefUsed'));
+    if (s.reliefUsed) { ui.notifications.warn(t('ReliefUsed')); return false; }
     await saveSan(actor, { ...s, reliefUsed: true });
-    return changeSanity(actor, R.relief, { reason: t('Relief') });
+    await changeSanity(actor, amt, { reason: t('Relief') });
+    return true;
   }
-  if (what === 'milestone') { await saveSan(actor, { ...s, restUsed: false }); return changeSanity(actor, R.milestone, { reason: t('Milestone') }); }
-  if (what === 'therapy') return changeSanity(actor, R.therapy, { reason: t('Therapy') });
-  if (what === 'greater') return changeSanity(actor, R.greater, { reason: t('Greater') });
+  if (what === 'milestone') {
+    await saveSan(actor, { ...s, restUsed: false });
+    await changeSanity(actor, amt, { reason: t('Milestone') });
+    return true;
+  }
+  if (what === 'therapy') { await changeSanity(actor, amt, { reason: t('Therapy') }); return true; }
+  if (what === 'greater') { await changeSanity(actor, amt, { reason: t('Greater') }); return true; }
+  return false;
+}
+
+/* ---------- interactive chat cards & slash commands ---------- */
+function renderCardHtml(card) {
+  const claimed = card.claimed ?? [];
+  const claimedLine = claimed.length
+    ? `<div class="wsm-chat-claimed"><i class="fa-solid fa-check"></i> ${esc(t('Chat.Claimed', { names: claimed.map(c => c.name).join(', ') }))}</div>`
+    : '';
+  if (card.kind === 'sanity') {
+    const rules = getRules();
+    const L = rules.loss[card.level] ?? rules.loss[0];
+    const lvlLabel = t(`Event.${EVENT_KEYS[card.level] ?? 'minor'}`);
+    const abLabel = rules.saveAbility.toUpperCase();
+    const meta = t('Chat.SaveMeta', { ability: abLabel, dc: t('DC'), target: L.dc, fail: L.fail, ok: L.ok });
+    return `<div class="wsm-chat-card wsm-chat-sanity">
+      <div class="wsm-chat-head">
+        <i class="fa-solid fa-brain"></i>
+        <span class="wsm-chat-title">${esc(t('Chat.SaveTitle', { level: lvlLabel }))}</span>
+        <span class="wsm-chat-badge">${esc(abLabel)} ${esc(t('DC'))} ${L.dc}</span>
+      </div>
+      <p class="wsm-chat-desc">${esc(meta)}${card.horror ? ` · <b>${esc(card.horror)}</b>` : ''}</p>
+      <div class="wsm-chat-actions">
+        <button type="button" class="wsm-chat-btn wsm-chat-primary" data-wsm-card-action="claim"><i class="fa-solid fa-dice-d20"></i> ${esc(t('Chat.SaveBtn'))}</button>
+        <button type="button" class="wsm-chat-btn wsm-chat-gm" data-wsm-card-action="selected"><i class="fa-solid fa-users"></i> ${esc(t('Chat.ApplySelected'))}</button>
+      </div>
+      ${claimedLine}
+    </div>`;
+  }
+  const metaMap = {
+    therapy: { icon: 'fa-solid fa-hand-holding-heart', title: t('Chat.TherapyTitle'), desc: t('Chat.TherapyDesc', { n: card.amount }), btn: t('Chat.TherapyBtn', { n: card.amount }) },
+    milestone: { icon: 'fa-solid fa-award', title: t('Chat.MilestoneTitle'), desc: t('Chat.MilestoneDesc', { n: card.amount }), btn: t('Chat.MilestoneBtn', { n: card.amount }) },
+    relief: { icon: 'fa-solid fa-mug-hot', title: t('Chat.ReliefTitle'), desc: t('Chat.ReliefDesc', { n: card.amount }), btn: t('Chat.ReliefBtn', { n: card.amount }) }
+  }[card.kind];
+  if (!metaMap) return '';
+  return `<div class="wsm-chat-card wsm-chat-${esc(card.kind)}">
+    <div class="wsm-chat-head">
+      <i class="${metaMap.icon}"></i>
+      <span class="wsm-chat-title">${esc(metaMap.title)}</span>
+      <span class="wsm-chat-badge">+${card.amount}</span>
+    </div>
+    <p class="wsm-chat-desc">${esc(metaMap.desc)}</p>
+    <div class="wsm-chat-actions">
+      <button type="button" class="wsm-chat-btn wsm-chat-primary" data-wsm-card-action="claim"><i class="${metaMap.icon}"></i> ${esc(metaMap.btn)}</button>
+      <button type="button" class="wsm-chat-btn wsm-chat-gm" data-wsm-card-action="selected"><i class="fa-solid fa-users"></i> ${esc(t('Chat.ApplySelected'))}</button>
+    </div>
+    ${claimedLine}
+  </div>`;
+}
+
+async function postActionCard(card) {
+  const payload = { claimed: [], ...card };
+  return ChatMessage.create({
+    content: renderCardHtml(payload),
+    speaker: ChatMessage.getSpeaker(),
+    flags: { [ID]: { card: payload } }
+  });
+}
+
+async function markCardClaimed(messageId, actorUuid, actorName) {
+  const msg = game.messages.get(messageId);
+  const card = msg?.getFlag(ID, 'card');
+  if (!card) return;
+  const claimed = [...(card.claimed ?? [])];
+  if (!claimed.some(c => c.uuid === actorUuid)) claimed.push({ uuid: actorUuid, name: actorName });
+  const next = { ...card, claimed };
+  await msg.update({ content: renderCardHtml(next), [`flags.${ID}.card`]: next });
+}
+
+function resolveClickActor() {
+  const controlled = canvas?.ready ? canvas.tokens.controlled.map(tk => tk.actor).filter(Boolean) : [];
+  if (controlled.length) return controlled[0];
+  if (game.user.character) return game.user.character;
+  return null;
+}
+
+async function handleCardClick(message, mode) {
+  const card = message.getFlag(ID, 'card');
+  if (!card) return;
+  let actors = [];
+  if (mode === 'selected') {
+    if (!game.user.isGM) return;
+    actors = canvas?.ready ? canvas.tokens.controlled.map(tk => tk.actor).filter(Boolean) : [];
+  } else {
+    const a = resolveClickActor();
+    if (a) actors = [a];
+  }
+  if (!actors.length) return ui.notifications.warn(t('Chat.NoActor'));
+  for (const actor of actors) {
+    if (!game.user.isGM && !actor.isOwner) continue;
+    if ((card.claimed ?? []).some(c => c.uuid === actor.uuid)) {
+      ui.notifications.warn(t('Chat.AlreadyClaimed', { name: actor.name }));
+      continue;
+    }
+    if (card.kind === 'sanity') {
+      const ok = await sanityEvent(actor, card.level, card.horror ?? '');
+      if (ok) request('markClaimed', { messageId: message.id, actorUuid: actor.uuid, actorName: actor.name });
+    } else {
+      request('claimCard', { messageId: message.id, actorUuid: actor.uuid });
+    }
+  }
+}
+
+async function handleChatCommand(parsed) {
+  const rules = getRules();
+  if (parsed.cmd === 'help') {
+    await ChatMessage.create({
+      content: `<div class="wsm-chat-card"><div class="wsm-chat-head"><i class="fa-solid fa-terminal"></i><span class="wsm-chat-title">${esc(t('Chat.HelpTitle'))}</span></div><p class="wsm-chat-desc"><code>${esc(t('Chat.HelpBody'))}</code></p></div>`,
+      whisper: [game.user.id]
+    });
+    return;
+  }
+  if (parsed.cmd === 'therapy' || parsed.cmd === 'milestone') {
+    if (!game.user.isGM) return ui.notifications.warn(t('Chat.GMOnly'));
+    const amount = parsed.amount ?? rules.recovery[parsed.cmd];
+    return postActionCard({ kind: parsed.cmd, amount });
+  }
+  if (parsed.cmd === 'relief') {
+    const amount = parsed.amount ?? rules.recovery.relief;
+    if (game.user.isGM) return postActionCard({ kind: 'relief', amount });
+    const a = resolveClickActor();
+    if (!a) return ui.notifications.warn(t('Chat.NoActor'));
+    return recover(a, 'relief', amount);
+  }
+  if (parsed.cmd === 'sanity') {
+    if (!game.user.isGM) return ui.notifications.warn(t('Chat.GMOnly'));
+    if (parsed.level === null) return eventDialog();
+    return postActionCard({ kind: 'sanity', level: parsed.level, horror: parsed.horror ?? '' });
+  }
+  if (parsed.cmd === 'wound') {
+    if (!game.user.isGM) return ui.notifications.warn(t('Chat.GMOnly'));
+    const targets = canvas?.ready ? canvas.tokens.controlled.map(tk => tk.actor).filter(Boolean) : [];
+    if (!targets.length) return ui.notifications.warn(t('Chat.NoActor'));
+    if (parsed.type) {
+      for (const a of targets) await applyInjury(a, { type: parsed.type });
+      return;
+    }
+    return manualInjuryDialog(targets[0]);
+  }
 }
 
 /* ---------- socket (players -> GM) ---------- */
 const OPS = {
   async sanity({ uuid, delta, ctx }) { const a = await fromUuid(uuid); if (a) await changeSanity(a, delta, ctx); },
   async cure({ uuid, effectId }) { const a = await fromUuid(uuid), e = a?.effects.get(effectId); if (e?.getFlag(ID, 'kind')) await cureEffect(a, e); },
-  async recover({ uuid, what }) { const a = await fromUuid(uuid); if (a) await recover(a, what); }
+  async recover({ uuid, what, amount }) { const a = await fromUuid(uuid); if (a) await recover(a, what, amount); },
+  async claimCard({ messageId, actorUuid }) {
+    const msg = game.messages.get(messageId), card = msg?.getFlag(ID, 'card');
+    const a = await fromUuid(actorUuid);
+    if (!card || !a || (card.claimed ?? []).some(c => c.uuid === actorUuid)) return;
+    const ok = await recover(a, card.kind, card.amount);
+    if (ok) await markCardClaimed(messageId, a.uuid, a.name);
+  },
+  async markClaimed({ messageId, actorUuid, actorName }) { await markCardClaimed(messageId, actorUuid, actorName); }
 };
 function request(op, args) {
   if (game.user.isGM) return OPS[op](args);
@@ -367,7 +521,98 @@ async function manualInjuryDialog(actor, hit = null) {
   if (type) await applyInjury(actor, { ...type, over: hit?.over ?? 0 });
 }
 
-/* ---------- safe DOM sheet panel (zero insertAdjacentHTML) ---------- */
+/* ---------- Sanity & Wounds Quick Inspector (on clicking SAN stat) ---------- */
+async function openSanityInspector(actor) {
+  const rules = getRules();
+  const s = getSan(actor), gm = game.user.isGM, owner = actor.isOwner || gm, R = rules.recovery;
+  const wounds = fx(actor, ['injury', 'limb', 'scar']);
+  const mind = fx(actor, ['trait', 'episode', 'limit']);
+  const renderList = (items, title) => `<div class="wsm-insp-group"><h4>${esc(title)}</h4>${
+    items.length
+      ? `<ul>${items.map(e => `<li data-tooltip="${esc(stripHtml(e.description))}"><span>${esc(e.name)}</span>${tierKey(e.getFlag(ID, 'tier')) !== 'none' ? `<small>${esc(tierLabel(e.getFlag(ID, 'tier')))}</small>` : ''}${gm ? `<button type="button" class="wsm-mini-btn" data-wsm-cure="${esc(e.id)}" data-tooltip="${esc(t('Treat'))}"><i class="fa-solid fa-kit-medical"></i></button>` : ''}</li>`).join('')}</ul>`
+      : `<p class="wsm-none">—</p>`
+  }</div>`;
+
+  const content = `<div class="wsm-insp">
+    ${rules.sanityEnabled ? `
+      <div class="wsm-insp-stat">
+        <div class="wsm-insp-nums">
+          ${gm
+            ? `<label>${esc(t('SanCurrent'))}<input type="number" name="val" value="${s.value}" min="0" max="${s.max}"></label>
+               <label>${esc(t('SanMax'))}<input type="number" name="max" value="${s.max}" min="0" max="100"></label>`
+            : `<span class="wsm-insp-big">${s.value} <small>/ ${s.max}</small></span>`}
+        </div>
+        <span class="wsm-insp-state">${esc(t(`Level.${levelKey(s.value)}`))}</span>
+      </div>
+      <div class="wsm-insp-actions">
+        ${R.relief > 0 ? `<button type="button" data-wsm-act="relief" ${!owner || s.reliefUsed ? 'disabled' : ''} data-tooltip="${esc(t('ReliefHint', { n: R.relief }))}"><i class="fa-solid fa-mug-hot"></i> ${esc(t('Relief'))} +${R.relief}</button>` : ''}
+        ${gm ? `<button type="button" data-wsm-act="event"><i class="fa-solid fa-brain"></i> ${esc(t('EventTitle'))}</button>` : ''}
+        ${gm && rules.woundsEnabled ? `<button type="button" data-wsm-act="wound"><i class="fa-solid fa-heart-crack"></i> ${esc(t('Injuries'))}</button>` : ''}
+      </div>
+      <label class="wsm-insp-known">${esc(t('Known'))}
+        ${gm
+          ? `<input type="text" name="known" value="${esc(s.known.join(', '))}" placeholder="${esc(t('KnownHint'))}">`
+          : `<span class="wsm-insp-known-val">${esc(s.known.join(', ') || '—')}</span>`}
+      </label>
+    ` : ''}
+    ${rules.woundsEnabled ? renderList(wounds, t('Injuries')) : ''}
+    ${rules.sanityEnabled ? renderList(mind, t('Mind')) : ''}
+  </div>`;
+
+  const res = await DialogV2.prompt({
+    window: { title: t('SanInspector', { name: actor.name }), icon: 'fa-solid fa-brain' },
+    content,
+    ok: {
+      label: gm ? t('Save') : t('Cancel'),
+      callback: (ev, btn) => {
+        if (!gm) return null;
+        const f = btn.form.elements;
+        return {
+          val: f.val ? Number(f.val.value) : null,
+          max: f.max ? Number(f.max.value) : null,
+          known: f.known ? f.known.value : null
+        };
+      }
+    },
+    render: (ev, dialog) => {
+      const root = dialog.element;
+      root.querySelectorAll('[data-wsm-cure]').forEach(b => b.addEventListener('click', async e => {
+        e.preventDefault();
+        await request('cure', { uuid: actor.uuid, effectId: b.dataset.wsmCure });
+        b.closest('li')?.remove();
+      }));
+      root.querySelector('[data-wsm-act="relief"]')?.addEventListener('click', async e => {
+        e.preventDefault();
+        if (await recover(actor, 'relief')) dialog.close();
+      });
+      root.querySelector('[data-wsm-act="event"]')?.addEventListener('click', e => {
+        e.preventDefault();
+        dialog.close();
+        eventDialog(actor);
+      });
+      root.querySelector('[data-wsm-act="wound"]')?.addEventListener('click', e => {
+        e.preventDefault();
+        dialog.close();
+        manualInjuryDialog(actor);
+      });
+    },
+    rejectClose: false
+  });
+
+  if (!res || !gm) return;
+  const cur = getSan(actor);
+  const newMax = res.max !== null ? Math.clamp(res.max || 0, 0, 100) : cur.max;
+  const newKnown = res.known !== null ? res.known.split(',').map(x => x.trim()).filter(Boolean) : cur.known;
+  const clampedCur = Math.min(cur.value, newMax);
+  await saveSan(actor, { ...cur, max: newMax, value: clampedCur, known: newKnown });
+  if (res.val !== null && res.val !== clampedCur) {
+    await changeSanity(actor, res.val - clampedCur, { reason: t('Manual') });
+  } else {
+    await syncLimit(actor, clampedCur);
+  }
+}
+
+/* ---------- safe DOM sheet integration (Native SAN ability card + compact chips) ---------- */
 function dom(tag, attrs = {}, ...children) {
   const node = document.createElement(tag);
   for (const [k, v] of Object.entries(attrs)) {
@@ -386,113 +631,129 @@ function dom(tag, attrs = {}, ...children) {
   return node;
 }
 
-function buildPanel(actor) {
-  const rules = getRules();
-  if (!rules.woundsEnabled && !rules.sanityEnabled) return null;
-  const s = getSan(actor), gm = game.user.isGM, owner = actor.isOwner || gm, R = rules.recovery;
-  const stop = ev => ev.stopPropagation();
+const sanTone = (val, max) => {
+  const pct = max > 0 ? (val / max) * 100 : 0;
+  return pct <= 20 ? 'critical' : pct <= 40 ? 'low' : pct <= 60 ? 'mid' : 'ok';
+};
 
-  const buildList = (kinds, title) => {
-    const es = fx(actor, kinds);
-    const items = es.map(e => {
-      const tk = tierKey(e.getFlag(ID, 'tier'));
-      const cureBtn = gm ? dom('a', {
-        dataset: { tooltip: t('Treat') },
-        on: { click: ev => { ev.preventDefault(); ev.stopPropagation(); request('cure', { uuid: actor.uuid, effectId: e.id }); } }
-      }, dom('i', { class: 'fa-solid fa-kit-medical' })) : null;
-      return dom('li', { dataset: { tooltip: stripHtml(e.description) } },
-        dom('span', { text: e.name }),
-        tk !== 'none' ? dom('small', { text: ` ${tierLabel(tk)}` }) : null,
-        cureBtn
-      );
-    });
-    return dom('div', { class: 'wsm-list' },
-      dom('h4', { text: title }),
-      es.length ? dom('ul', {}, items) : dom('p', { class: 'wsm-none', text: '—' })
-    );
-  };
+function buildSanityTooltip(actor, s) {
+  const lvl = t(`Level.${levelKey(s.value)}`);
+  const lines = [`${t('Sanity')}: ${s.value} / ${s.max} (${lvl})`];
+  if (s.known.length) lines.push(`${t('Known')}: ${s.known.join(', ')}`);
+  const mind = fx(actor, ['trait', 'episode', 'limit']);
+  if (mind.length) lines.push(`${t('Mind')}: ${mind.map(e => e.name).join(', ')}`);
+  lines.push(t('SanCardHint'));
+  return lines.join('\n');
+}
 
-  const parts = [];
-  if (rules.sanityEnabled) {
-    const valInput = gm
-      ? dom('input', {
-          type: 'number', value: s.value, min: 0, max: s.max,
-          on: { click: stop, change: ev => { ev.stopPropagation(); changeSanity(actor, Number(ev.currentTarget.value) - getSan(actor).value, { reason: t('Manual') }); } }
-        })
-      : null;
-    const maxInput = gm
-      ? dom('input', {
-          type: 'number', value: s.max, min: 0, max: 100,
+function populateSanBadge(card, actor, s, editable) {
+  const gm = game.user.isGM;
+  const open = ev => { ev.preventDefault(); ev.stopPropagation(); openSanityInspector(actor); };
+  card.classList.add('wsm-san-badge');
+  card.dataset.wsmTone = sanTone(s.value, s.max);
+  card.dataset.tooltip = buildSanityTooltip(actor, s);
+
+  const label = dom('a', { class: 'label wsm-san-label', role: 'button', text: t('SanAbbr'), on: { click: open } });
+  const mod = dom('div', { class: 'mod wsm-san-val', text: String(s.value), on: { click: open } });
+  const score = editable && gm
+    ? dom('div', { class: 'score wsm-san-score' },
+        dom('input', {
+          type: 'text', inputmode: 'numeric', class: 'uninput', value: String(s.value),
           on: {
-            click: stop,
-            change: async ev => {
+            click: ev => ev.stopPropagation(),
+            change: ev => {
               ev.stopPropagation();
-              const cur = getSan(actor);
-              const newMax = Math.clamp(Number(ev.currentTarget.value) || 0, 0, 100);
-              const newVal = Math.min(cur.value, newMax);
-              await saveSan(actor, { ...cur, max: newMax, value: newVal });
-              await syncLimit(actor, newVal);
+              const n = Number(ev.currentTarget.value);
+              if (Number.isFinite(n)) changeSanity(actor, n - getSan(actor).value, { reason: t('Manual') });
             }
           }
         })
-      : null;
-
-    parts.push(
-      dom('div', { class: 'wsm-head' },
-        dom('b', { text: t('Sanity') }),
-        gm ? [valInput, ' / ', maxInput] : dom('span', { class: 'wsm-val', text: `${s.value} / ${s.max}` }),
-        dom('span', { class: 'wsm-lvl', text: t(`Level.${levelKey(s.value)}`) })
       )
+    : dom('div', { class: 'score wsm-san-score', text: `/${s.max}`, on: { click: open } });
+
+  card.replaceChildren(label, mod, score);
+}
+
+function injectSanityStat(root, actor, editable) {
+  const s = getSan(actor);
+  // 1. Official dnd5e Character Sheet (.ability-scores)
+  const abSection = root.querySelector('section.ability-scores');
+  if (abSection) {
+    abSection.querySelector('[data-wsm-san="1"]')?.remove();
+    const nativeSan = abSection.querySelector('.ability-score[data-ability="san"]');
+    if (nativeSan) {
+      populateSanBadge(nativeSan, actor, s, editable);
+      return true;
+    }
+    const topRow = abSection.querySelector('.rows .top');
+    if (topRow) {
+      if (abSection.classList.contains('optional-ability-0')) {
+        abSection.classList.replace('optional-ability-0', 'optional-ability-1');
+        root.querySelector('.sheet-header > .left')?.classList.add('optional-ability-1');
+      }
+      const badge = dom('div', { class: 'ability-score flipped', dataset: { ability: 'san', wsmSan: '1' } });
+      populateSanBadge(badge, actor, s, editable);
+      topRow.append(badge);
+      return true;
+    }
+  }
+
+  // 2. Tidy5e or NPC sheet with native [data-ability="san"]
+  const anySan = root.querySelector('.ability-scores [data-ability="san"], .abilities [data-ability="san"], .ability-score[data-ability="san"]');
+  if (anySan) {
+    populateSanBadge(anySan, actor, s, editable);
+    return true;
+  }
+
+  // 3. Fallback compact stat tile for Tidy5e / NPC / custom sheets
+  root.querySelector('.wsm-san-tile')?.remove();
+  const abHost = ['.abilities-container', '.ability-scores', '.abilities', '.sidebar[data-application-part=sidebar]'].map(q => root.querySelector(q)).find(Boolean);
+  if (!abHost) return false;
+  const tile = dom('button', {
+    type: 'button',
+    class: 'wsm-san-tile',
+    dataset: { wsmTone: sanTone(s.value, s.max), tooltip: buildSanityTooltip(actor, s) },
+    on: { click: ev => { ev.preventDefault(); ev.stopPropagation(); openSanityInspector(actor); } }
+  },
+    dom('span', { class: 'wsm-san-tile-lbl', text: t('SanAbbr') }),
+    dom('span', { class: 'wsm-san-tile-val', text: `${s.value}/${s.max}` })
+  );
+  abHost.append(tile);
+  return true;
+}
+
+function injectStatusChips(root, actor) {
+  root.querySelector('.wsm-strip')?.remove();
+  const rules = getRules();
+  const wounds = rules.woundsEnabled ? fx(actor, ['injury', 'limb', 'scar']) : [];
+  const mind = rules.sanityEnabled ? fx(actor, ['trait', 'episode', 'limit']) : [];
+  if (!wounds.length && !mind.length) return;
+
+  const gm = game.user.isGM;
+  const mkChip = (e, cls, iconCls) => {
+    const tk = tierKey(e.getFlag(ID, 'tier'));
+    return dom('li', { class: `wsm-pill ${cls}`, dataset: { tooltip: stripHtml(e.description) } },
+      dom('i', { class: iconCls }),
+      dom('span', { class: 'wsm-pill-name', text: e.name }),
+      tk !== 'none' ? dom('small', { class: 'wsm-pill-tier', text: tierLabel(tk) }) : null,
+      gm ? dom('button', {
+        type: 'button', class: 'wsm-pill-cure', dataset: { tooltip: t('Treat') },
+        on: { click: ev => { ev.preventDefault(); ev.stopPropagation(); request('cure', { uuid: actor.uuid, effectId: e.id }); } }
+      }, dom('i', { class: 'fa-solid fa-kit-medical' })) : null
     );
+  };
 
-    const btns = [];
-    if (R.relief > 0) {
-      btns.push(dom('button', {
-        type: 'button',
-        disabled: !owner || s.reliefUsed,
-        dataset: { tooltip: t('ReliefHint', { n: R.relief }) },
-        text: `${t('Relief')} +${R.relief}`,
-        on: { click: ev => { ev.preventDefault(); ev.stopPropagation(); if (owner) recover(actor, 'relief'); } }
-      }));
-    }
-    if (gm) {
-      if (R.milestone > 0) btns.push(dom('button', { type: 'button', text: `${t('Milestone')} +${R.milestone}`, on: { click: ev => { ev.preventDefault(); ev.stopPropagation(); recover(actor, 'milestone'); } } }));
-      if (R.therapy > 0) btns.push(dom('button', { type: 'button', text: `${t('Therapy')} +${R.therapy}`, on: { click: ev => { ev.preventDefault(); ev.stopPropagation(); recover(actor, 'therapy'); } } }));
-      btns.push(dom('button', {
-        type: 'button', dataset: { tooltip: t('EventTitle') },
-        on: { click: ev => { ev.preventDefault(); ev.stopPropagation(); eventDialog(actor); } }
-      }, dom('i', { class: 'fa-solid fa-brain' })));
-    }
-    if (gm && rules.woundsEnabled) {
-      btns.push(dom('button', {
-        type: 'button', dataset: { tooltip: t('ManualTitle', { name: actor.name }) },
-        on: { click: ev => { ev.preventDefault(); ev.stopPropagation(); manualInjuryDialog(actor); } }
-      }, dom('i', { class: 'fa-solid fa-heart-crack' })));
-    }
-    if (btns.length) parts.push(dom('div', { class: 'wsm-btns' }, btns));
-  } else if (gm && rules.woundsEnabled) {
-    parts.push(dom('div', { class: 'wsm-btns' },
-      dom('button', {
-        type: 'button', dataset: { tooltip: t('ManualTitle', { name: actor.name }) },
-        on: { click: ev => { ev.preventDefault(); ev.stopPropagation(); manualInjuryDialog(actor); } }
-      }, dom('i', { class: 'fa-solid fa-heart-crack' }), ` ${t('Injuries')}`)
-    ));
-  }
-
-  if (rules.woundsEnabled) parts.push(buildList(['injury', 'limb', 'scar'], t('Injuries')));
-  if (rules.sanityEnabled) {
-    parts.push(buildList(['trait', 'episode', 'limit'], t('Mind')));
-    parts.push(dom('div', { class: 'wsm-known' },
-      dom('b', { text: `${t('Known')}:` }),
-      gm
-        ? dom('input', {
-            type: 'text', value: s.known.join(', '), placeholder: t('KnownHint'),
-            on: { click: stop, change: ev => { ev.stopPropagation(); saveSan(actor, { ...getSan(actor), known: ev.currentTarget.value.split(',').map(x => x.trim()).filter(Boolean) }); } }
-          })
-        : dom('span', { text: s.known.join(', ') || '—' })
-    ));
-  }
-  return dom('section', { class: 'wsm-panel' }, parts);
+  const strip = dom('div', { class: 'wsm-strip' },
+    dom('ul', { class: 'wsm-pills' }, [
+      ...wounds.map(e => mkChip(e, 'wsm-pill-wound', 'fa-solid fa-heart-crack')),
+      ...mind.map(e => mkChip(e, 'wsm-pill-mind', 'fa-solid fa-brain'))
+    ])
+  );
+  const side = root.querySelector('.sidebar[data-application-part=sidebar]');
+  const host = side ?? ['[data-tab-contents-for="attributes"]', '.tidy-tab.attributes', '.window-content'].map(q => root.querySelector(q)).find(Boolean);
+  if (!host) return;
+  if (side) host.append(strip);
+  else host.prepend(strip);
 }
 
 function inject(app, el) {
@@ -500,14 +761,12 @@ function inject(app, el) {
   if (!actor || !['character', 'npc'].includes(actor.type) || !actor.testUserPermission(game.user, 'OBSERVER')) return;
   const root = el instanceof HTMLElement ? el : el?.[0];
   if (!root) return;
-  root.querySelector('.wsm-panel')?.remove();
-  const node = buildPanel(actor);
-  if (!node) return;
-  const side = root.querySelector('.sidebar[data-application-part=sidebar]');
-  const host = side ?? ['[data-tab-contents-for="attributes"]', '.tidy-tab.attributes', '.window-content'].map(q => root.querySelector(q)).find(Boolean);
-  if (!host) return;
-  if (side) host.append(node);
-  else host.prepend(node);
+  const rules = getRules();
+  const editable = Boolean(app.isEditMode || app._mode === 2);
+  if (rules.sanityEnabled && (actor.type === 'character' || actor.getFlag(ID, 'san'))) {
+    injectSanityStat(root, actor, editable);
+  }
+  injectStatusChips(root, actor);
 }
 
 const WsmConfigApp = createConfigAppClass({ ID, TABLE_KEYS, t, getRules, getTable, createDefaultTables });
@@ -516,7 +775,6 @@ const WsmConfigApp = createConfigAppClass({ ID, TABLE_KEYS, t, getRules, getTabl
 Hooks.once('init', () => {
   game.settings.register(ID, 'rules', { scope: 'world', config: false, type: Object, default: DEFAULT_RULES });
   game.settings.register(ID, 'tables', { scope: 'world', config: false, type: Object, default: {} });
-  // Hidden legacy keys for seamless migration from v1.0.0
   game.settings.register(ID, 'injuryTargets', { scope: 'world', config: false, type: String, default: '' });
   game.settings.register(ID, 'manualPrompt', { scope: 'world', config: false, type: Boolean, default: true });
   game.settings.register(ID, 'lossTable', { scope: 'world', config: false, type: String, default: '' });
@@ -535,10 +793,38 @@ Hooks.once('init', () => {
 Hooks.once('ready', async () => {
   game.modules.get(ID).api = {
     applyInjury, sanityEvent, changeSanity, recover, cureEffect, eventDialog,
-    manualInjuryDialog, createDefaultTables, drawResult, getSan, getRules,
-    spellCure: onSpell, openConfig: () => new WsmConfigApp().render(true)
+    manualInjuryDialog, openSanityInspector, postActionCard, createDefaultTables,
+    drawResult, getSan, getRules, spellCure: onSpell, openConfig: () => new WsmConfigApp().render(true)
   };
   game.socket.on(`module.${ID}`, ({ op, args }) => isMainGM() && OPS[op]?.(args));
+
+  // Optional autocomplete integration if _chatcommands module is active
+  if (game.chatCommands?.register) {
+    const cmds = [
+      ['/therapy', 'WSM.Chat.TherapyTitle', true], ['/terapia', 'WSM.Chat.TherapyTitle', true],
+      ['/milestone', 'WSM.Chat.MilestoneTitle', true], ['/hito', 'WSM.Chat.MilestoneTitle', true],
+      ['/relief', 'WSM.Chat.ReliefTitle', false], ['/alivio', 'WSM.Chat.ReliefTitle', false],
+      ['/sanity', 'WSM.EventTitle', true], ['/cordura', 'WSM.EventTitle', true],
+      ['/wound', 'WSM.Injuries', true], ['/herida', 'WSM.Injuries', true],
+      ['/wsmhelp', 'WSM.Chat.HelpTitle', false]
+    ];
+    for (const [name, descKey, gmOnly] of cmds) {
+      try {
+        game.chatCommands.register({
+          name,
+          module: ID,
+          description: game.i18n.localize(descKey),
+          icon: '<i class="fa-solid fa-brain"></i>',
+          requiredRole: gmOnly ? 'GAMEMASTER' : 'NONE',
+          callback: (chat, params) => {
+            const parsed = parseChatCommand(`${name} ${params ?? ''}`);
+            if (parsed) handleChatCommand(parsed);
+            return {};
+          }
+        });
+      } catch { /* ignore if already registered */ }
+    }
+  }
 
   if (isMainGM() && !game.settings.get(ID, 'migratedV2')) {
     const legacy = {};
@@ -557,6 +843,28 @@ Hooks.once('ready', async () => {
   if (isMainGM() && !game.tables.some(tb => tb.getFlag(ID, 'key'))) {
     await createDefaultTables();
   }
+});
+
+// Slash chat commands (works with or without _chatcommands)
+Hooks.on('chatMessage', (chatLog, messageText) => {
+  if (game.chatCommands?.register) return; // handled by _chatcommands callback
+  const parsed = parseChatCommand(messageText);
+  if (!parsed) return;
+  handleChatCommand(parsed);
+  return false;
+});
+
+// Wire interactive buttons on WSM chat cards (Foundry v14 native HTMLElement)
+Hooks.on('renderChatMessageHTML', (message, html) => {
+  if (!message.getFlag(ID, 'card')) return;
+  const gm = game.user.isGM;
+  html.querySelectorAll('.wsm-chat-gm').forEach(b => { if (!gm) b.remove(); });
+  html.querySelectorAll('[data-wsm-card-action]').forEach(btn => {
+    btn.addEventListener('click', ev => {
+      ev.preventDefault();
+      handleCardClick(message, btn.dataset.wsmCardAction);
+    });
+  });
 });
 
 // Track dominant positive damage type

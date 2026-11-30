@@ -1,69 +1,332 @@
-/* Sheet panel */
-.wsm-panel { margin: 0.5rem 0; padding: 0.5rem; border: 1px solid var(--color-border-light-2, #999); border-radius: 6px; font-size: var(--font-size-13, 13px); }
-.wsm-panel .wsm-head { display: flex; align-items: center; gap: 0.35rem; flex-wrap: wrap; }
-.wsm-panel .wsm-head input[type="number"] { width: 3.2rem; text-align: center; }
-.wsm-panel .wsm-lvl { margin-left: auto; font-style: italic; }
-.wsm-panel .wsm-btns { display: flex; flex-wrap: wrap; gap: 0.25rem; margin: 0.35rem 0; }
-.wsm-panel .wsm-btns button { flex: 1 1 auto; min-height: 28px; font-size: inherit; line-height: 1; padding: 2px 6px; }
-.wsm-panel h4 { margin: 0.35rem 0 0.15rem; font-size: inherit; border-bottom: 1px solid var(--color-border-light-2, #999); }
-.wsm-panel ul { list-style: none; margin: 0; padding: 0; }
-.wsm-panel li { display: flex; align-items: center; gap: 0.3rem; padding: 1px 0; }
-.wsm-panel li span { flex: 1; }
-.wsm-panel li a { cursor: pointer; }
-.wsm-panel .wsm-none { margin: 0; opacity: 0.6; }
-.wsm-panel .wsm-known { margin-top: 0.35rem; display: flex; gap: 0.3rem; align-items: center; }
-.wsm-panel .wsm-known input { flex: 1; }
+/* ==========================================================================
+   Wounds & Sanity MGK — Native Foundry v14 / dnd5e 5.x UI
+   ========================================================================== */
 
-/* Dialogs & Chat cards */
+/* ---------- Native SAN Ability Badge (inside dnd5e .ability-scores) ---------- */
+.wsm-san-badge {
+  cursor: pointer;
+  transition-property: transform, filter;
+  transition-duration: 120ms;
+  transition-timing-function: cubic-bezier(0.2, 0, 0, 1);
+}
+.wsm-san-badge:active { transform: scale(0.96); }
+.wsm-san-badge .wsm-san-label { cursor: pointer; }
+.wsm-san-badge .wsm-san-val,
+.wsm-san-badge .wsm-san-score {
+  font-variant-numeric: tabular-nums;
+  cursor: pointer;
+}
+.wsm-san-badge[data-wsm-tone="mid"] .wsm-san-val { color: var(--color-level-warning, #b7791f); }
+.wsm-san-badge[data-wsm-tone="low"] .wsm-san-val { color: #c05621; }
+.wsm-san-badge[data-wsm-tone="critical"] .wsm-san-val { color: var(--color-level-error, #b91c1c); }
+
+/* Fallback compact stat tile (Tidy5e / NPC / custom sheets) */
+.wsm-san-tile {
+  display: inline-flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 2px;
+  min-width: 56px;
+  min-height: 44px;
+  padding: 4px 10px;
+  border: 1px solid var(--color-border-light-2, rgba(128, 128, 128, 0.35));
+  border-radius: 8px;
+  background: var(--dnd5e-background-card, rgba(128, 128, 128, 0.08));
+  cursor: pointer;
+  transition-property: transform, background-color, border-color;
+  transition-duration: 120ms;
+  transition-timing-function: cubic-bezier(0.2, 0, 0, 1);
+}
+.wsm-san-tile:hover { border-color: var(--dnd5e-color-gold, #9f8475); }
+.wsm-san-tile:active { transform: scale(0.96); }
+.wsm-san-tile-lbl { font-size: 11px; font-weight: 700; letter-spacing: 0.06em; text-transform: uppercase; opacity: 0.8; }
+.wsm-san-tile-val { font-size: 14px; font-weight: 700; font-variant-numeric: tabular-nums; }
+.wsm-san-tile[data-wsm-tone="critical"] .wsm-san-tile-val { color: var(--color-level-error, #b91c1c); }
+.wsm-san-tile[data-wsm-tone="low"] .wsm-san-tile-val { color: #c05621; }
+
+/* ---------- Compact Wounds & Mind Pills Strip (only when non-empty) ---------- */
+.wsm-strip { margin: 0.45rem 0 0.25rem; }
+.wsm-pills {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+  display: flex;
+  flex-wrap: wrap;
+  gap: 4px;
+}
+.wsm-pill {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  max-width: 100%;
+  padding: 3px 8px;
+  border-radius: 999px;
+  font-size: var(--font-size-12, 12px);
+  line-height: 1.25;
+  border: 1px solid var(--color-border-light-2, rgba(128, 128, 128, 0.3));
+  background: rgba(128, 128, 128, 0.08);
+}
+.wsm-pill-wound {
+  border-color: rgba(185, 28, 28, 0.35);
+  background: rgba(185, 28, 28, 0.1);
+}
+.wsm-pill-wound > i { color: #b91c1c; font-size: 11px; }
+.wsm-pill-mind {
+  border-color: rgba(91, 75, 168, 0.38);
+  background: rgba(91, 75, 168, 0.11);
+}
+.wsm-pill-mind > i { color: #6d5cc6; font-size: 11px; }
+.wsm-pill-name { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.wsm-pill-tier { opacity: 0.72; font-size: 10px; text-transform: uppercase; letter-spacing: 0.03em; }
+.wsm-pill-cure {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 20px;
+  height: 20px;
+  min-height: 0;
+  margin: -2px -4px -2px 0;
+  padding: 0;
+  border: none;
+  border-radius: 999px;
+  background: transparent;
+  color: inherit;
+  opacity: 0.65;
+  cursor: pointer;
+  transition-property: opacity, transform, background-color;
+  transition-duration: 120ms;
+}
+.wsm-pill-cure:hover { opacity: 1; background: rgba(128, 128, 128, 0.2); }
+.wsm-pill-cure:active { transform: scale(0.96); }
+
+/* ---------- Quick Sanity & Wounds Inspector Modal ---------- */
+.wsm-insp { display: flex; flex-direction: column; gap: 0.65rem; min-width: 300px; }
+.wsm-insp-stat {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 0.75rem;
+  padding: 0.55rem 0.75rem;
+  border: 1px solid var(--color-border-light-2, rgba(128, 128, 128, 0.3));
+  border-radius: 8px;
+}
+.wsm-insp-nums { display: flex; align-items: center; gap: 0.6rem; }
+.wsm-insp-nums label { display: flex; flex-direction: column; gap: 2px; font-size: var(--font-size-12, 12px); }
+.wsm-insp-nums input { width: 4.2rem; text-align: center; font-variant-numeric: tabular-nums; font-weight: 600; }
+.wsm-insp-big { font-size: 1.5rem; font-weight: 700; font-variant-numeric: tabular-nums; }
+.wsm-insp-big small { font-size: 0.85rem; opacity: 0.7; font-weight: 500; }
+.wsm-insp-state {
+  padding: 3px 9px;
+  border-radius: 999px;
+  font-size: var(--font-size-12, 12px);
+  font-weight: 600;
+  border: 1px solid var(--color-border-light-2, rgba(128, 128, 128, 0.3));
+}
+.wsm-insp-actions { display: flex; flex-wrap: wrap; gap: 0.4rem; }
+.wsm-insp-actions button {
+  flex: 1 1 auto;
+  min-height: 36px;
+  border-radius: 6px;
+  transition-property: transform, opacity;
+  transition-duration: 120ms;
+}
+.wsm-insp-actions button:active { transform: scale(0.96); }
+.wsm-insp-known { display: flex; flex-direction: column; gap: 4px; font-size: var(--font-size-12, 12px); font-weight: 600; }
+.wsm-insp-known input { font-weight: 400; }
+.wsm-insp-known-val { font-weight: 400; opacity: 0.85; }
+.wsm-insp-group h4 { margin: 0 0 0.25rem; font-size: var(--font-size-13, 13px); border-bottom: 1px solid var(--color-border-light-2, rgba(128, 128, 128, 0.3)); padding-bottom: 2px; }
+.wsm-insp-group ul { list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; gap: 3px; }
+.wsm-insp-group li { display: flex; align-items: center; gap: 0.4rem; padding: 2px 0; font-size: var(--font-size-13, 13px); }
+.wsm-insp-group li span { flex: 1; }
+.wsm-insp-group li small { opacity: 0.7; font-size: var(--font-size-11, 11px); }
+.wsm-mini-btn {
+  width: 28px;
+  height: 28px;
+  min-height: 0;
+  padding: 0;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  border-radius: 6px;
+  transition-property: transform;
+  transition-duration: 120ms;
+}
+.wsm-mini-btn:active { transform: scale(0.96); }
+.wsm-none { margin: 0; opacity: 0.55; }
+
+/* ---------- Interactive Slash-Command Chat Cards ---------- */
+.wsm-chat-card {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  padding: 10px;
+  border: 1px solid var(--color-border-light-2, rgba(128, 128, 128, 0.32));
+  border-radius: 10px;
+  box-shadow: 0 1px 2px rgba(0, 0, 0, 0.08), 0 4px 10px rgba(0, 0, 0, 0.06);
+  background: rgba(128, 128, 128, 0.05);
+}
+.wsm-chat-head {
+  display: flex;
+  align-items: center;
+  gap: 7px;
+}
+.wsm-chat-head > i { font-size: 14px; opacity: 0.85; }
+.wsm-chat-title {
+  flex: 1;
+  font-weight: 700;
+  font-size: var(--font-size-14, 14px);
+  text-wrap: balance;
+}
+.wsm-chat-badge {
+  padding: 2px 8px;
+  border-radius: 999px;
+  font-size: var(--font-size-12, 12px);
+  font-weight: 700;
+  font-variant-numeric: tabular-nums;
+  border: 1px solid var(--color-border-light-2, rgba(128, 128, 128, 0.35));
+  background: rgba(128, 128, 128, 0.12);
+}
+.wsm-chat-sanity .wsm-chat-badge {
+  border-color: rgba(185, 28, 28, 0.35);
+  background: rgba(185, 28, 28, 0.1);
+}
+.wsm-chat-desc {
+  margin: 0;
+  font-size: var(--font-size-12, 12px);
+  line-height: 1.4;
+  text-wrap: pretty;
+  opacity: 0.9;
+}
+.wsm-chat-actions { display: flex; flex-wrap: wrap; gap: 6px; }
+.wsm-chat-btn {
+  flex: 1 1 auto;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 6px;
+  min-height: 36px;
+  padding: 6px 10px;
+  border-radius: 6px;
+  font-size: var(--font-size-13, 13px);
+  font-weight: 600;
+  font-variant-numeric: tabular-nums;
+  cursor: pointer;
+  transition-property: transform, opacity, background-color, border-color;
+  transition-duration: 120ms;
+  transition-timing-function: cubic-bezier(0.2, 0, 0, 1);
+}
+.wsm-chat-btn:active { transform: scale(0.96); }
+.wsm-chat-claimed {
+  display: flex;
+  align-items: center;
+  gap: 5px;
+  padding-top: 6px;
+  border-top: 1px solid var(--color-border-light-2, rgba(128, 128, 128, 0.22));
+  font-size: var(--font-size-11, 11px);
+  opacity: 0.8;
+}
+
+/* ---------- Legacy Dialogs & Standard Chat Cards ---------- */
 .wsm-opt { display: flex; align-items: center; gap: 0.4rem; margin: 0.2rem 0; }
 .wsm-form label { display: flex; flex-direction: column; gap: 0.2rem; margin-bottom: 0.4rem; }
-.wsm-card h3 { margin: 0 0 0.25rem; }
-.wsm-card .wsm-bad { color: var(--color-level-error, #b22); }
+.wsm-card h3 { margin: 0 0 0.25rem; text-wrap: balance; }
+.wsm-card .wsm-bad { color: var(--color-level-error, #b91c1c); font-weight: 600; }
 
-/* Config & Table Editor AppV2 */
+/* ---------- Config & Table Editor AppV2 ---------- */
 .wsm-config-window .window-content { padding: 0; display: flex; flex-direction: column; overflow: hidden; }
 .wsm-config { display: flex; flex-direction: column; height: 100%; min-height: 0; }
-.wsm-tabs { display: flex; gap: 0.25rem; padding: 0.5rem 0.75rem 0; border-bottom: 1px solid var(--color-border-light-2, #999); flex-shrink: 0; }
-.wsm-tab { flex: 1; display: inline-flex; align-items: center; justify-content: center; gap: 0.35rem; padding: 0.45rem 0.6rem; border-radius: 6px 6px 0 0; opacity: 0.75; }
-.wsm-tab.active { opacity: 1; font-weight: 600; border-bottom: 2px solid var(--color-warm-2, #c95); }
-.wsm-body { flex: 1; overflow-y: auto; padding: 0.75rem; min-height: 0; }
+.wsm-tabs { display: flex; gap: 0.25rem; padding: 0.5rem 0.75rem 0; border-bottom: 1px solid var(--color-border-light-2, rgba(128, 128, 128, 0.35)); flex-shrink: 0; }
+.wsm-tab {
+  flex: 1;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 0.35rem;
+  min-height: 36px;
+  padding: 0.45rem 0.6rem;
+  border-radius: 6px 6px 0 0;
+  opacity: 0.72;
+  transition-property: opacity, transform, border-color;
+  transition-duration: 120ms;
+}
+.wsm-tab:hover { opacity: 0.95; }
+.wsm-tab:active { transform: scale(0.96); }
+.wsm-tab.active { opacity: 1; font-weight: 600; border-bottom: 2px solid var(--dnd5e-color-gold, #c95); }
+.wsm-body { flex: 1; overflow-y: auto; padding: 0.85rem; min-height: 0; }
 .wsm-pane { display: none; }
 .wsm-pane.active { display: block; }
-.wsm-pane h4 { margin: 0.85rem 0 0.4rem; padding-bottom: 0.2rem; border-bottom: 1px solid var(--color-border-light-2, #999); }
+.wsm-pane h4 { margin: 1rem 0 0.45rem; padding-bottom: 0.25rem; border-bottom: 1px solid var(--color-border-light-2, rgba(128, 128, 128, 0.3)); text-wrap: balance; }
 .wsm-grid-2 { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 0.5rem 0.75rem; }
-.wsm-grid-5 { display: grid; grid-template-columns: repeat(5, minmax(0, 1fr)); gap: 0.4rem; }
+.wsm-grid-5 { display: grid; grid-template-columns: repeat(5, minmax(0, 1fr)); gap: 0.45rem; }
 .wsm-grid-5 label { display: flex; flex-direction: column; gap: 0.2rem; font-size: var(--font-size-12, 12px); }
+.wsm-grid-5 input { font-variant-numeric: tabular-nums; text-align: center; }
 .wsm-loss-table { width: 100%; border-collapse: collapse; margin-bottom: 0.5rem; }
 .wsm-loss-table th, .wsm-loss-table td { padding: 0.25rem 0.35rem; text-align: left; }
-.wsm-loss-table input { width: 100%; text-align: center; }
+.wsm-loss-table input { width: 100%; text-align: center; font-variant-numeric: tabular-nums; }
 
 .wsm-recreate-bar, .wsm-editor-bar { display: flex; align-items: center; gap: 0.5rem; margin-bottom: 0.65rem; flex-wrap: wrap; }
 .wsm-recreate-bar select, .wsm-editor-bar select { flex: 1; min-width: 140px; }
 .wsm-table-list { display: flex; flex-direction: column; gap: 0.35rem; }
 .wsm-table-row { display: grid; grid-template-columns: minmax(140px, 1.1fr) minmax(160px, 1.5fr) auto auto; align-items: center; gap: 0.35rem; }
-.wsm-icon-btn { width: 32px; height: 32px; padding: 0; display: inline-flex; align-items: center; justify-content: center; flex: 0 0 auto; }
+.wsm-icon-btn {
+  width: 34px;
+  height: 34px;
+  padding: 0;
+  border-radius: 6px;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  flex: 0 0 auto;
+  transition-property: transform;
+  transition-duration: 120ms;
+}
+.wsm-icon-btn:active { transform: scale(0.96); }
 
-.wsm-editor-rows { display: flex; flex-direction: column; gap: 0.5rem; }
-.wsm-ed-row { border: 1px solid var(--color-border-light-2, #999); border-radius: 6px; padding: 0.5rem; display: flex; flex-direction: column; gap: 0.35rem; }
+.wsm-editor-rows { display: flex; flex-direction: column; gap: 0.55rem; }
+.wsm-ed-row {
+  border: 1px solid var(--color-border-light-2, rgba(128, 128, 128, 0.32));
+  border-radius: 8px;
+  padding: 8px;
+  display: flex;
+  flex-direction: column;
+  gap: 0.35rem;
+}
 .wsm-ed-head { display: flex; align-items: center; gap: 0.4rem; }
 .wsm-ed-range { display: inline-flex; align-items: center; gap: 0.2rem; }
-.wsm-ed-range input { width: 3.1rem; text-align: center; }
+.wsm-ed-range input { width: 3.1rem; text-align: center; font-variant-numeric: tabular-nums; }
 .wsm-ed-title { flex: 1; }
-.wsm-ed-desc { width: 100%; resize: vertical; font-family: inherit; }
+.wsm-ed-desc { width: 100%; resize: vertical; font-family: inherit; border-radius: 4px; }
 .wsm-ed-tags summary { cursor: pointer; font-size: var(--font-size-12, 12px); opacity: 0.85; user-select: none; }
 .wsm-ed-tag-grid { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 0.35rem 0.5rem; margin-top: 0.4rem; }
 .wsm-ed-tag-grid label { display: flex; flex-direction: column; gap: 0.15rem; font-size: var(--font-size-12, 12px); }
 .wsm-ed-tag-grid label.wsm-ed-check { flex-direction: row; align-items: center; gap: 0.35rem; align-self: end; padding-bottom: 0.25rem; }
 .wsm-ed-statuses { display: flex; flex-wrap: wrap; align-items: center; gap: 0.3rem; margin-top: 0.4rem; }
 .wsm-ed-st-label { font-size: var(--font-size-12, 12px); font-weight: 600; margin-right: 0.2rem; }
-.wsm-chip { display: inline-flex; align-items: center; gap: 0.2rem; font-size: var(--font-size-12, 12px); padding: 0.1rem 0.35rem; border: 1px solid var(--color-border-light-2, #999); border-radius: 999px; cursor: pointer; }
+.wsm-chip {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.25rem;
+  font-size: var(--font-size-12, 12px);
+  padding: 0.15rem 0.45rem;
+  border: 1px solid var(--color-border-light-2, rgba(128, 128, 128, 0.35));
+  border-radius: 999px;
+  cursor: pointer;
+}
 .wsm-editor-actions { display: flex; justify-content: space-between; gap: 0.5rem; margin-top: 0.65rem; }
 
-.wsm-footer { display: flex; flex-wrap: wrap; gap: 0.4rem; padding: 0.5rem 0.75rem; border-top: 1px solid var(--color-border-light-2, #999); flex-shrink: 0; }
-.wsm-footer button { flex: 1 1 auto; }
+.wsm-footer { display: flex; flex-wrap: wrap; gap: 0.4rem; padding: 0.55rem 0.75rem; border-top: 1px solid var(--color-border-light-2, rgba(128, 128, 128, 0.35)); flex-shrink: 0; }
+.wsm-footer button {
+  flex: 1 1 auto;
+  min-height: 36px;
+  border-radius: 6px;
+  transition-property: transform;
+  transition-duration: 120ms;
+}
+.wsm-footer button:active { transform: scale(0.96); }
 
 @media (max-width: 768px) {
-  .wsm-panel .wsm-btns button, .wsm-tab, .wsm-icon-btn, .wsm-footer button { min-height: 44px; min-width: 44px; }
+  .wsm-tab, .wsm-icon-btn, .wsm-footer button, .wsm-chat-btn, .wsm-insp-actions button { min-height: 44px; min-width: 44px; }
   .wsm-grid-2, .wsm-grid-5, .wsm-ed-tag-grid { grid-template-columns: 1fr; }
   .wsm-table-row { grid-template-columns: 1fr auto auto; }
   .wsm-table-row label { grid-column: 1 / -1; }

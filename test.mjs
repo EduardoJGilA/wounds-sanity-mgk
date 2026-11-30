@@ -3,7 +3,7 @@ import fs from 'node:fs';
 import {
   DEFAULT_RULES, parseTags, formatTags, clean, chance, injuryRoll, spellKind,
   canCure, hpNote, levelKey, crossed, gravity, parseLoss, parseRecovery,
-  knownAdv, applySanity, tierRank, tierKey, normalizeRules
+  knownAdv, applySanity, tierRank, tierKey, normalizeRules, parseChatCommand
 } from './src/logic.js';
 import { DATA, DATA_EN, DATA_ES, getDefaultData } from './src/data.js';
 
@@ -126,5 +126,21 @@ const enKeys = Object.keys(flatten(JSON.parse(fs.readFileSync('lang/en.json', 'u
 const esKeys = Object.keys(flatten(JSON.parse(fs.readFileSync('lang/es.json', 'utf8'))));
 assert.deepEqual(enKeys.filter(k => !esKeys.includes(k)), [], 'Missing keys in es.json');
 assert.deepEqual(esKeys.filter(k => !enKeys.includes(k)), [], 'Missing keys in en.json');
+
+// Slash chat commands (EN & ES)
+assert.deepEqual(parseChatCommand('/therapy'), { cmd: 'therapy', amount: null });
+assert.deepEqual(parseChatCommand('/terapia +5'), { cmd: 'therapy', amount: 5 });
+assert.deepEqual(parseChatCommand('/milestone 8'), { cmd: 'milestone', amount: 8 });
+assert.deepEqual(parseChatCommand('/hito'), { cmd: 'milestone', amount: null });
+assert.deepEqual(parseChatCommand('/relief'), { cmd: 'relief', amount: null });
+assert.deepEqual(parseChatCommand('/alivio 2'), { cmd: 'relief', amount: 2 });
+assert.deepEqual(parseChatCommand('/sanity'), { cmd: 'sanity', level: null, horror: '' });
+assert.deepEqual(parseChatCommand('/sanity strong Undead'), { cmd: 'sanity', level: 2, horror: 'Undead' });
+assert.deepEqual(parseChatCommand('/cordura extremo Dios antiguo'), { cmd: 'sanity', level: 4, horror: 'Dios antiguo' });
+assert.deepEqual(parseChatCommand('/wound fire'), { cmd: 'wound', type: 'fire' });
+assert.deepEqual(parseChatCommand('/herida cortante'), { cmd: 'wound', type: 'slashing' });
+assert.deepEqual(parseChatCommand('/sanity help'), { cmd: 'help' });
+assert.equal(parseChatCommand('hello /therapy'), null);
+assert.equal(parseChatCommand('/unknown'), null);
 
 console.log('ok');
