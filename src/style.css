@@ -1,6 +1,7 @@
+/* Sheet panel */
 .wsm-panel { margin: 0.5rem 0; padding: 0.5rem; border: 1px solid var(--color-border-light-2, #999); border-radius: 6px; font-size: var(--font-size-13, 13px); }
 .wsm-panel .wsm-head { display: flex; align-items: center; gap: 0.35rem; flex-wrap: wrap; }
-.wsm-panel .wsm-head input[type=number] { width: 3.2rem; text-align: center; }
+.wsm-panel .wsm-head input[type="number"] { width: 3.2rem; text-align: center; }
 .wsm-panel .wsm-lvl { margin-left: auto; font-style: italic; }
 .wsm-panel .wsm-btns { display: flex; flex-wrap: wrap; gap: 0.25rem; margin: 0.35rem 0; }
 .wsm-panel .wsm-btns button { flex: 1 1 auto; min-height: 28px; font-size: inherit; line-height: 1; padding: 2px 6px; }
@@ -12,8 +13,58 @@
 .wsm-panel .wsm-none { margin: 0; opacity: 0.6; }
 .wsm-panel .wsm-known { margin-top: 0.35rem; display: flex; gap: 0.3rem; align-items: center; }
 .wsm-panel .wsm-known input { flex: 1; }
+
+/* Dialogs & Chat cards */
 .wsm-opt { display: flex; align-items: center; gap: 0.4rem; margin: 0.2rem 0; }
 .wsm-form label { display: flex; flex-direction: column; gap: 0.2rem; margin-bottom: 0.4rem; }
 .wsm-card h3 { margin: 0 0 0.25rem; }
 .wsm-card .wsm-bad { color: var(--color-level-error, #b22); }
-@media (max-width: 768px) { .wsm-panel .wsm-btns button { min-height: 44px; } }
+
+/* Config & Table Editor AppV2 */
+.wsm-config-window .window-content { padding: 0; display: flex; flex-direction: column; overflow: hidden; }
+.wsm-config { display: flex; flex-direction: column; height: 100%; min-height: 0; }
+.wsm-tabs { display: flex; gap: 0.25rem; padding: 0.5rem 0.75rem 0; border-bottom: 1px solid var(--color-border-light-2, #999); flex-shrink: 0; }
+.wsm-tab { flex: 1; display: inline-flex; align-items: center; justify-content: center; gap: 0.35rem; padding: 0.45rem 0.6rem; border-radius: 6px 6px 0 0; opacity: 0.75; }
+.wsm-tab.active { opacity: 1; font-weight: 600; border-bottom: 2px solid var(--color-warm-2, #c95); }
+.wsm-body { flex: 1; overflow-y: auto; padding: 0.75rem; min-height: 0; }
+.wsm-pane { display: none; }
+.wsm-pane.active { display: block; }
+.wsm-pane h4 { margin: 0.85rem 0 0.4rem; padding-bottom: 0.2rem; border-bottom: 1px solid var(--color-border-light-2, #999); }
+.wsm-grid-2 { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 0.5rem 0.75rem; }
+.wsm-grid-5 { display: grid; grid-template-columns: repeat(5, minmax(0, 1fr)); gap: 0.4rem; }
+.wsm-grid-5 label { display: flex; flex-direction: column; gap: 0.2rem; font-size: var(--font-size-12, 12px); }
+.wsm-loss-table { width: 100%; border-collapse: collapse; margin-bottom: 0.5rem; }
+.wsm-loss-table th, .wsm-loss-table td { padding: 0.25rem 0.35rem; text-align: left; }
+.wsm-loss-table input { width: 100%; text-align: center; }
+
+.wsm-recreate-bar, .wsm-editor-bar { display: flex; align-items: center; gap: 0.5rem; margin-bottom: 0.65rem; flex-wrap: wrap; }
+.wsm-recreate-bar select, .wsm-editor-bar select { flex: 1; min-width: 140px; }
+.wsm-table-list { display: flex; flex-direction: column; gap: 0.35rem; }
+.wsm-table-row { display: grid; grid-template-columns: minmax(140px, 1.1fr) minmax(160px, 1.5fr) auto auto; align-items: center; gap: 0.35rem; }
+.wsm-icon-btn { width: 32px; height: 32px; padding: 0; display: inline-flex; align-items: center; justify-content: center; flex: 0 0 auto; }
+
+.wsm-editor-rows { display: flex; flex-direction: column; gap: 0.5rem; }
+.wsm-ed-row { border: 1px solid var(--color-border-light-2, #999); border-radius: 6px; padding: 0.5rem; display: flex; flex-direction: column; gap: 0.35rem; }
+.wsm-ed-head { display: flex; align-items: center; gap: 0.4rem; }
+.wsm-ed-range { display: inline-flex; align-items: center; gap: 0.2rem; }
+.wsm-ed-range input { width: 3.1rem; text-align: center; }
+.wsm-ed-title { flex: 1; }
+.wsm-ed-desc { width: 100%; resize: vertical; font-family: inherit; }
+.wsm-ed-tags summary { cursor: pointer; font-size: var(--font-size-12, 12px); opacity: 0.85; user-select: none; }
+.wsm-ed-tag-grid { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 0.35rem 0.5rem; margin-top: 0.4rem; }
+.wsm-ed-tag-grid label { display: flex; flex-direction: column; gap: 0.15rem; font-size: var(--font-size-12, 12px); }
+.wsm-ed-tag-grid label.wsm-ed-check { flex-direction: row; align-items: center; gap: 0.35rem; align-self: end; padding-bottom: 0.25rem; }
+.wsm-ed-statuses { display: flex; flex-wrap: wrap; align-items: center; gap: 0.3rem; margin-top: 0.4rem; }
+.wsm-ed-st-label { font-size: var(--font-size-12, 12px); font-weight: 600; margin-right: 0.2rem; }
+.wsm-chip { display: inline-flex; align-items: center; gap: 0.2rem; font-size: var(--font-size-12, 12px); padding: 0.1rem 0.35rem; border: 1px solid var(--color-border-light-2, #999); border-radius: 999px; cursor: pointer; }
+.wsm-editor-actions { display: flex; justify-content: space-between; gap: 0.5rem; margin-top: 0.65rem; }
+
+.wsm-footer { display: flex; flex-wrap: wrap; gap: 0.4rem; padding: 0.5rem 0.75rem; border-top: 1px solid var(--color-border-light-2, #999); flex-shrink: 0; }
+.wsm-footer button { flex: 1 1 auto; }
+
+@media (max-width: 768px) {
+  .wsm-panel .wsm-btns button, .wsm-tab, .wsm-icon-btn, .wsm-footer button { min-height: 44px; min-width: 44px; }
+  .wsm-grid-2, .wsm-grid-5, .wsm-ed-tag-grid { grid-template-columns: 1fr; }
+  .wsm-table-row { grid-template-columns: 1fr auto auto; }
+  .wsm-table-row label { grid-column: 1 / -1; }
+}

@@ -1,33 +1,134 @@
-// Pure rules (no Foundry globals) — tested by test.mjs.
+// Pure rules & data helpers (no Foundry globals) — tested by test.mjs.
 
-export const TIERS = ['—', 'Leve', 'Media', 'Grave', 'Crítica', 'Permanente'];
-const TIER_ALIAS = { minor: 1, leve: 1, moderate: 2, media: 2, serious: 3, grave: 3, critical: 4, 'crítica': 4, critica: 4, permanent: 5, permanente: 5 };
-export const tierRank = t => TIER_ALIAS[String(t ?? '').trim().toLowerCase()] ?? 0;
+export const TIER_KEYS = ['none', 'minor', 'moderate', 'serious', 'critical', 'permanent'];
+const TIER_ALIAS = {
+  '': 'none', '—': 'none', '-': 'none', none: 'none', ninguna: 'none',
+  minor: 'minor', leve: 'minor',
+  moderate: 'moderate', media: 'moderate',
+  serious: 'serious', grave: 'serious',
+  critical: 'critical', 'crítica': 'critical', critica: 'critical',
+  permanent: 'permanent', permanente: 'permanent'
+};
+export const tierKey = t => TIER_ALIAS[String(t ?? '').trim().toLowerCase()] ?? 'none';
+export const tierRank = t => TIER_KEYS.indexOf(tierKey(t));
+
+export const TIER_LABEL = {
+  en: { none: '—', minor: 'Minor', moderate: 'Moderate', serious: 'Serious', critical: 'Critical', permanent: 'Permanent' },
+  es: { none: '—', minor: 'Leve', moderate: 'Media', serious: 'Grave', critical: 'Crítica', permanent: 'Permanente' }
+};
+
+export const STATUS_IDS = [
+  'blinded', 'deafened', 'frightened', 'grappled', 'incapacitated',
+  'paralyzed', 'petrified', 'poisoned', 'prone', 'restrained', 'stunned', 'unconscious'
+];
 
 // es/en condition words -> dnd5e status ids
 const STATUS = {
-  cegado: 'blinded', blinded: 'blinded', ensordecido: 'deafened', deafened: 'deafened', envenenado: 'poisoned', poisoned: 'poisoned',
-  paralizado: 'paralyzed', paralyzed: 'paralyzed', aturdido: 'stunned', stunned: 'stunned', incapacitado: 'incapacitated', incapacitated: 'incapacitated',
-  propenso: 'prone', prone: 'prone', apresado: 'restrained', restringido: 'restrained', restrained: 'restrained', inconsciente: 'unconscious',
-  unconscious: 'unconscious', asustado: 'frightened', frightened: 'frightened', agarrado: 'grappled', grappled: 'grappled', petrificado: 'petrified', petrified: 'petrified'
+  cegado: 'blinded', blinded: 'blinded',
+  ensordecido: 'deafened', deafened: 'deafened',
+  envenenado: 'poisoned', poisoned: 'poisoned',
+  paralizado: 'paralyzed', paralyzed: 'paralyzed',
+  aturdido: 'stunned', stunned: 'stunned',
+  incapacitado: 'incapacitated', incapacitated: 'incapacitated',
+  propenso: 'prone', prone: 'prone',
+  apresado: 'restrained', restringido: 'restrained', restrained: 'restrained',
+  inconsciente: 'unconscious', unconscious: 'unconscious',
+  asustado: 'frightened', frightened: 'frightened',
+  agarrado: 'grappled', grappled: 'grappled',
+  petrificado: 'petrified', petrified: 'petrified'
 };
 export const statusId = w => STATUS[String(w).trim().toLowerCase()] ?? null;
 
+export const EVENT_KEYS = ['minor', 'moderate', 'strong', 'severe', 'extreme'];
+export const ABILITY_IDS = ['wis', 'cha', 'int', 'con', 'str', 'dex'];
+export const DEFAULT_LOSS = [
+  { fail: 1, ok: 0, dc: 10 },
+  { fail: 3, ok: 1, dc: 12 },
+  { fail: 5, ok: 2, dc: 14 },
+  { fail: 10, ok: 5, dc: 16 },
+  { fail: 20, ok: 10, dc: 18 }
+];
+export const DEFAULT_RECOVERY = { rest: 1, relief: 1, milestone: 5, therapy: 3, greater: 10 };
+export const DEFAULT_RULES = {
+  woundsEnabled: true,
+  injuryTargets: 'pc', // 'pc' | 'all' | 'none'
+  manualPrompt: true,
+  critDisadvantage: true,
+  brutalThresholdPct: 50,
+  brutalMod: -2,
+  limbSanityLevel: 3, // EVENT_KEYS index, -1 = disabled
+  critSanityLevel: 2, // EVENT_KEYS index, -1 = disabled
+  sanityEnabled: true,
+  saveAbility: 'wis',
+  loss: DEFAULT_LOSS,
+  recovery: DEFAULT_RECOVERY,
+  thresholds: [80, 60, 40, 20],
+  episodeLoss: 10,
+  indefiniteMaxPenalty: 5,
+  knownAfter: 3,
+  knownMaxLevel: 2,
+  limitThreshold: 20
+};
+
+const clampNum = (v, lo, hi, fb) => {
+  const n = Number(v);
+  return Number.isFinite(n) ? Math.max(lo, Math.min(hi, Math.trunc(n))) : fb;
+};
+
+export function normalizeRules(raw = {}) {
+  const r = raw && typeof raw === 'object' ? raw : {};
+  const lossSrc = Array.isArray(r.loss) ? r.loss : typeof r.loss === 'string' ? parseLoss(r.loss) : DEFAULT_LOSS;
+  const loss = DEFAULT_LOSS.map((d, i) => ({
+    fail: clampNum(lossSrc[i]?.fail, 0, 100, d.fail),
+    ok: clampNum(lossSrc[i]?.ok, 0, 100, d.ok),
+    dc: clampNum(lossSrc[i]?.dc, 1, 40, d.dc)
+  }));
+  const recSrc = r.recovery && typeof r.recovery === 'object' ? r.recovery : typeof r.recovery === 'string' ? parseRecovery(r.recovery) : DEFAULT_RECOVERY;
+  const recovery = Object.fromEntries(
+    Object.entries(DEFAULT_RECOVERY).map(([k, d]) => [k, clampNum(recSrc[k], 0, 100, d)])
+  );
+  const thrRaw = Array.isArray(r.thresholds) ? r.thresholds
+    : typeof r.thresholds === 'string' ? r.thresholds.split(/[,;\s]+/).filter(Boolean).map(Number)
+    : DEFAULT_RULES.thresholds;
+  const thresholds = [...new Set(thrRaw.map(Number).filter(n => Number.isFinite(n) && n >= 1 && n <= 99).map(Math.trunc))].sort((a, b) => b - a);
+  return {
+    woundsEnabled: r.woundsEnabled !== undefined ? !!r.woundsEnabled : DEFAULT_RULES.woundsEnabled,
+    injuryTargets: ['pc', 'all', 'none'].includes(r.injuryTargets) ? r.injuryTargets : DEFAULT_RULES.injuryTargets,
+    manualPrompt: r.manualPrompt !== undefined ? !!r.manualPrompt : DEFAULT_RULES.manualPrompt,
+    critDisadvantage: r.critDisadvantage !== undefined ? !!r.critDisadvantage : DEFAULT_RULES.critDisadvantage,
+    brutalThresholdPct: clampNum(r.brutalThresholdPct, 0, 500, DEFAULT_RULES.brutalThresholdPct),
+    brutalMod: clampNum(r.brutalMod, -20, 20, DEFAULT_RULES.brutalMod),
+    limbSanityLevel: clampNum(r.limbSanityLevel, -1, 4, DEFAULT_RULES.limbSanityLevel),
+    critSanityLevel: clampNum(r.critSanityLevel, -1, 4, DEFAULT_RULES.critSanityLevel),
+    sanityEnabled: r.sanityEnabled !== undefined ? !!r.sanityEnabled : DEFAULT_RULES.sanityEnabled,
+    saveAbility: ABILITY_IDS.includes(r.saveAbility) ? r.saveAbility : DEFAULT_RULES.saveAbility,
+    loss,
+    recovery,
+    thresholds: thresholds.length ? thresholds : [...DEFAULT_RULES.thresholds],
+    episodeLoss: clampNum(r.episodeLoss, 1, 100, DEFAULT_RULES.episodeLoss),
+    indefiniteMaxPenalty: clampNum(r.indefiniteMaxPenalty, 0, 50, DEFAULT_RULES.indefiniteMaxPenalty),
+    knownAfter: clampNum(r.knownAfter, 1, 50, DEFAULT_RULES.knownAfter),
+    knownMaxLevel: clampNum(r.knownMaxLevel, -1, 4, DEFAULT_RULES.knownMaxLevel),
+    limitThreshold: clampNum(r.limitThreshold, 0, 99, DEFAULT_RULES.limitThreshold)
+  };
+}
+
 export const stripHtml = s => String(s ?? '').replace(/<[^>]*>/g, ' ').replace(/&nbsp;/g, ' ').replace(/\s+/g, ' ').trim();
 
-// Markers inside a table result text: [Cura: Media] [Estados: cegado, envenenado] [Miembro: 1d8] [Cicatriz: 1d10]
-// [Cicatriz horrible: segura|1d4] [Tabla: injury.fire 2d6] [Hechizo: calm-emotions] [Agotamiento: 1] [Enfermedad] [Duración: 2d6 rondas]
-// English keys work too (Cure, Statuses, Limb, Scar, Horrible scar, Table, Spell, Exhaustion, Disease, Duration).
+// Markers inside a table result text (English or Spanish):
+// [Cure: Moderate] [Statuses: blinded, poisoned] [Limb: 1d8] [Scar: 1d10]
+// [Horrible scar: always|1d4] [Table: injury.fire 2d6] [Spell: calm-emotions] [Exhaustion: 1] [Disease] [Duration: 2d6 rounds]
 export function parseTags(text) {
-  const t = stripHtml(text), out = { cure: null, statuses: [], limb: null, scar: null, horrible: null, table: null, spells: [], exhaustion: 0, disease: false, duration: null };
+  const t = stripHtml(text);
+  const out = { cure: null, statuses: [], limb: null, scar: null, horrible: null, table: null, spells: [], exhaustion: 0, disease: false, duration: null };
   for (const [, rawK, rawV = ''] of t.matchAll(/\[\s*([^\]:]+?)\s*(?::\s*([^\]]*))?\]/g)) {
     const k = rawK.toLowerCase(), v = rawV.trim();
     if (/^(cura|cure)$/.test(k)) out.cure = v;
     else if (/^(estados?|status(es)?|conditions?)$/.test(k)) out.statuses.push(...v.split(',').map(statusId).filter(Boolean));
     else if (/^(miembro|limb)$/.test(k)) out.limb = v || '1d1';
-    else if (/^(cicatriz horrible|horrible scar)$/.test(k)) out.horrible = v || 'segura';
-    else if (/^(cicatriz|scar)$/.test(k)) out.scar = v || 'segura';
-    else if (/^(tabla|table)$/.test(k)) { const [key, formula] = v.split(/\s+/); out.table = { key, formula: formula || null }; }
+    else if (/^(cicatriz horrible|horrible scar)$/.test(k)) out.horrible = v || 'always';
+    else if (/^(cicatriz|scar)$/.test(k)) out.scar = v || 'always';
+    else if (/^(tabla|table)$/.test(k)) { const [key, formula] = v.split(/\s+/); if (key) out.table = { key, formula: formula || null }; }
     else if (/^(hechizos?|spells?)$/.test(k)) out.spells.push(...v.split(',').map(s => s.trim().toLowerCase()).filter(Boolean));
     else if (/^(agotamiento|exhaustion)$/.test(k)) out.exhaustion = Number(v) || 1;
     else if (/^(enfermedad|disease)$/.test(k)) out.disease = true;
@@ -39,13 +140,44 @@ export function parseTags(text) {
   out.statuses = [...new Set(out.statuses)];
   return out;
 }
-// Visible text without the markers (for effect descriptions).
+
+export function formatTags(tags, lang = 'en') {
+  if (!tags) return '';
+  const es = lang === 'es';
+  const parts = [];
+  if (tags.cure !== null && tags.cure !== undefined && String(tags.cure).trim() !== '') {
+    const k = tierKey(tags.cure);
+    const lbl = TIER_LABEL[es ? 'es' : 'en'][k] ?? tags.cure;
+    parts.push(`[${es ? 'Cura' : 'Cure'}: ${lbl}]`);
+  }
+  if (tags.statuses?.length) parts.push(`[${es ? 'Estados' : 'Statuses'}: ${tags.statuses.join(', ')}]`);
+  if (tags.limb) parts.push(`[${es ? 'Miembro' : 'Limb'}: ${tags.limb}]`);
+  if (tags.scar) parts.push(`[${es ? 'Cicatriz' : 'Scar'}: ${tags.scar}]`);
+  if (tags.horrible) parts.push(`[${es ? 'Cicatriz horrible' : 'Horrible scar'}: ${tags.horrible}]`);
+  if (tags.table?.key) parts.push(`[${es ? 'Tabla' : 'Table'}: ${tags.table.key}${tags.table.formula ? ` ${tags.table.formula}` : ''}]`);
+  if (tags.spells?.length) parts.push(`[${es ? 'Hechizo' : 'Spell'}: ${tags.spells.join(', ')}]`);
+  if (Number(tags.exhaustion) > 0) parts.push(`[${es ? 'Agotamiento' : 'Exhaustion'}: ${Number(tags.exhaustion)}]`);
+  if (tags.disease) parts.push(`[${es ? 'Enfermedad' : 'Disease'}]`);
+  if (tags.duration?.formula) {
+    const uMap = es ? { rounds: 'rondas', minutes: 'minutos', hours: 'horas', days: 'días' } : { rounds: 'rounds', minutes: 'minutes', hours: 'hours', days: 'days' };
+    parts.push(`[${es ? 'Duración' : 'Duration'}: ${tags.duration.formula} ${uMap[tags.duration.unit] ?? tags.duration.unit}]`);
+  }
+  return parts.join(' ');
+}
+
+// Visible text without markers (for effect descriptions).
 export const clean = text => stripHtml(text).replace(/\s*\[[^\]]*\]/g, '').trim();
-// "1 en 1dN": true when a 1 is rolled. 'segura' always.
+
+// "1 in 1dN": true when a 1 is rolled. 'always'/'segura' always true.
 export const chance = (spec, rollDie) => !spec ? false : /^segur|^always/i.test(spec) ? true : rollDie(Number(spec.match(/d(\d+)/)?.[1] ?? 1)) === 1;
 
-// Injury roll: crit -> disadvantage; overflow >= half max HP -> -2. Result clamped to 1..20 by caller.
-export const injuryRoll = ({ crit, overflow = 0, maxHp = 0 }) => ({ formula: crit ? '2d20kl' : '1d20', mod: maxHp > 0 && overflow >= maxHp / 2 ? -2 : 0 });
+// Injury roll: crit -> disadvantage (if enabled); overflow >= threshold% max HP -> brutalMod.
+export function injuryRoll({ crit = false, overflow = 0, maxHp = 0 }, rules = DEFAULT_RULES) {
+  const formula = crit && rules.critDisadvantage ? '2d20kl' : '1d20';
+  const pct = rules.brutalThresholdPct ?? 50;
+  const mod = pct > 0 && maxHp > 0 && overflow >= (maxHp * pct) / 100 ? (rules.brutalMod ?? -2) : 0;
+  return { formula, mod };
+}
 
 // Spells: what can each kind remove?
 const ALIASES = {
@@ -55,53 +187,67 @@ const ALIASES = {
   regen: ['regenerate', 'regenerar']
 };
 export function spellKind(identifier, activityTypes = []) {
-  const id = String(identifier ?? '').toLowerCase();
+  const id = String(identifier ?? '').trim().toLowerCase().replace(/\s+/g, '-');
   for (const [k, ids] of Object.entries(ALIASES)) if (ids.includes(id)) return k;
   return activityTypes.includes('heal') ? 'hp' : null;
 }
 const LESSER_STATUS = ['blinded', 'deafened', 'paralyzed', 'poisoned'];
+
 // inj: { tier, statuses, disease, spells, perm: 'blind'|'deaf'|'limb'|'scar'|null }
 export function canCure({ kind, level = 0, identifier = '' }, inj) {
-  const r = tierRank(inj.tier), id = String(identifier).toLowerCase();
+  const r = tierRank(inj.tier), id = String(identifier).trim().toLowerCase();
   if (inj.spells?.includes(id)) return true;
-  if (r === 5) return kind === 'regen' || (kind === 'heal' && ['blind', 'deaf'].includes(inj.perm));
+  if (r === 5) {
+    const blindOrDeaf = ['blind', 'deaf'].includes(inj.perm) || inj.statuses?.some(s => s === 'blinded' || s === 'deafened');
+    return kind === 'regen' || (kind === 'heal' && blindOrDeaf);
+  }
   if (r === 0) return false;
   if (kind === 'hp') return r <= Math.min(4, Math.max(1, level));
   if (kind === 'lesser') return r <= 2 || (r === 3 && (inj.disease || inj.statuses?.some(s => LESSER_STATUS.includes(s))));
   if (kind === 'greater' || kind === 'heal') return r <= 4;
   return false;
 }
-// Reminder about healing PG for hp-spells.
 export const hpNote = (kind, tier) => kind !== 'hp' ? '' : tierRank(tier) >= 4 ? 'none' : tierRank(tier) >= 2 ? 'half' : '';
 
 // Sanity
-export const THRESHOLDS = [80, 60, 40, 20];
+export const THRESHOLDS = DEFAULT_RULES.thresholds;
 export const LEVELS = [[81, 'sane'], [61, 'uneasy'], [41, 'troubled'], [21, 'hallucinating'], [11, 'lost'], [1, 'eroded'], [0, 'mad']];
 export const levelKey = v => (LEVELS.find(([min]) => v >= min) ?? LEVELS.at(-1))[1];
-export const crossed = (oldLow, value) => THRESHOLDS.filter(T => value <= T && oldLow > T);
+export const crossed = (oldLow, value, thresholds = THRESHOLDS) => thresholds.filter(T => value <= T && oldLow > T);
 export const gravity = T => (T >= 60 ? 'minor' : T >= 40 ? 'strong' : 'major');
-export const EVENT_KEYS = ['minor', 'moderate', 'strong', 'severe', 'extreme'];
 export const parseLoss = s => String(s).split(';').map(x => { const [fail, ok, dc] = x.split('/').map(Number); return { fail: fail || 0, ok: ok || 0, dc: dc || 10 }; });
-export const parseRecovery = s => { const [rest, relief, milestone, therapy, greater] = String(s).split(';').map(Number); return { rest, relief, milestone, therapy, greater }; };
-// Known horror grants advantage only up to "strong" (index 2).
-export const knownAdv = (eventIdx, horror, known = []) => !!horror && eventIdx <= 2 && known.map(h => h.toLowerCase()).includes(horror.toLowerCase());
-export const EPISODE_LOSS = 10;
-export const KNOWN_AFTER = 3;
-// Apply a sanity change; returns new state + what happened. rng(n) -> 1..n
-export function applySanity(state, delta, { horror = '' } = {}) {
+export const parseRecovery = s => { const [rest, relief, milestone, therapy, greater] = String(s).split(';').map(Number); return { rest: rest || 0, relief: relief || 0, milestone: milestone || 0, therapy: therapy || 0, greater: greater || 0 }; };
+export const knownAdv = (eventIdx, horror, known = [], rules = DEFAULT_RULES) =>
+  !!horror && eventIdx <= (rules.knownMaxLevel ?? 2) && known.map(h => h.toLowerCase()).includes(horror.toLowerCase());
+export const EPISODE_LOSS = DEFAULT_RULES.episodeLoss;
+export const KNOWN_AFTER = DEFAULT_RULES.knownAfter;
+
+export function applySanity(state, delta, { horror = '' } = {}, rules = DEFAULT_RULES) {
   const s = { value: 100, max: 100, low: 100, known: [], counts: {}, ...structuredClone(state) };
   const res = { crossed: [], temporal: false, indefinite: false, newKnown: null, mad: false };
   const old = s.value;
   s.value = Math.max(0, Math.min(s.max, old + delta));
   if (delta < 0) {
-    if (old - s.value >= EPISODE_LOSS) res.temporal = true;
-    res.crossed = crossed(s.low, s.value);
+    const epLoss = rules.episodeLoss ?? EPISODE_LOSS;
+    const thr = rules.thresholds?.length ? rules.thresholds : THRESHOLDS;
+    const lowestThr = Math.min(...thr);
+    const maxPen = rules.indefiniteMaxPenalty ?? 5;
+    const knowN = rules.knownAfter ?? KNOWN_AFTER;
+    if (old - s.value >= epLoss) res.temporal = true;
+    res.crossed = crossed(s.low, s.value, thr);
     if (res.crossed.length) s.low = Math.min(...res.crossed);
-    if (res.crossed.includes(20)) { res.indefinite = true; s.max = Math.max(0, s.max - 5); s.value = Math.min(s.value, s.max); }
+    if (res.crossed.includes(lowestThr)) {
+      res.indefinite = true;
+      s.max = Math.max(0, s.max - maxPen);
+      s.value = Math.min(s.value, s.max);
+    }
     const h = horror.trim().toLowerCase();
     if (h) {
       s.counts[h] = (s.counts[h] ?? 0) + 1;
-      if (s.counts[h] >= KNOWN_AFTER && !s.known.map(x => x.toLowerCase()).includes(h)) { s.known.push(horror.trim()); res.newKnown = horror.trim(); }
+      if (s.counts[h] >= knowN && !s.known.map(x => x.toLowerCase()).includes(h)) {
+        s.known.push(horror.trim());
+        res.newKnown = horror.trim();
+      }
     }
     if (s.value === 0) res.mad = true;
   }

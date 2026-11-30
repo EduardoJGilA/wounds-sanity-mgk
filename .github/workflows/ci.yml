@@ -67,8 +67,11 @@ jobs:
               return Object.assign(acc, typeof value === "object" ? flatten(value, path) : { [path]: value });
             }, {});
 
-            const missing = Object.keys(flatten(en)).filter(key => !(key in flatten(es)));
-            if (missing.length) throw new Error(`es.json is missing keys: ${missing.join(", ")}`);
+            const enFlat = flatten(en), esFlat = flatten(es);
+            const missingEs = Object.keys(enFlat).filter(key => !(key in esFlat));
+            const missingEn = Object.keys(esFlat).filter(key => !(key in enFlat));
+            if (missingEs.length) throw new Error(`es.json is missing keys: ${missingEs.join(", ")}`);
+            if (missingEn.length) throw new Error(`en.json is missing keys: ${missingEn.join(", ")}`);
 
             console.log("module.json and language files are consistent");
           '
@@ -111,7 +114,7 @@ jobs:
           echo "Changed files:"; echo "$CHANGED" | sed 's/^/  /'
 
           # A README or workflow edit is not worth pushing to every player.
-          if echo "$CHANGED" | grep -qE '^(src/|lang/|module\.json|LICENSE)'; then
+          if echo "$CHANGED" | grep -qE '^(src/|lang/|templates/|styles/|module\.json|LICENSE)'; then
             echo "ship=true" >> "$GITHUB_OUTPUT"
           else
             echo "ship=false" >> "$GITHUB_OUTPUT"

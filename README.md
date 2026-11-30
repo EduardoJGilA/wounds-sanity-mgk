@@ -1,24 +1,39 @@
-# Wounds & Sanity MGK (D&D 5e, Foundry v14)
+# Wounds & Sanity MGK (D&D 5e, Foundry VTT v14)
 
-Lingering injuries and a CoC-style sanity score for dnd5e 5.x.
+Lingering injuries by damage type when dropping to 0 HP and a Call of Cthulhu–style sanity system (0–100) for `dnd5e` 5.x on Foundry VTT v14. Fully bilingual (**English** primary and **Español**), with an interactive Configuration & Table Editor UI.
 
-## Heridas / Wounds
-- Al caer a 0 PG se tira en la tabla del tipo de daño principal (crítico = 2d20 bajo; daño sobrante ≥ mitad de PG máx. = −2).
-- La lesión se crea como efecto en la hoja (con sus estados de dnd5e). Riesgo de miembro, cicatrices, sangrado y agotamiento se resuelven solos.
-- Al lanzar un hechizo de curación sobre un objetivo, el lanzador elige qué lesión quitar según el nivel del espacio (*Curar heridas*, *Restauración menor/mayor*, *Sanar*, *Regenerar*).
-- Si los PG bajan a 0 sin tipo de daño (edición manual), el DM elige la tabla.
+## Features
 
-## Cordura / Sanity
-- Panel en la hoja: cordura 0-100 (máx. editable), heridas, mente (fobias, manías, episodios) y horrores conocidos.
-- Botón del cerebro (controles de token o en la hoja): evento Leve…Extremo, salvación de SAB, pérdida fija, ventaja por horror conocido.
-- Cruzar 80/60/40/20 da fobia o manía (leve/fuerte/grande); perder 10+ de golpe = episodio temporal; cruzar 20 = episodio indefinido y máx. −5.
-- Recuperación: alivio (1 por descanso largo), descanso largo (1 entre hitos), hito, terapia, *restauración mayor*.
+### Lingering Wounds
+- Automatically rolls on the dominant damage type's RollTable when an eligible actor drops to 0 HP (works for chat-applied damage, player-applied damage, and manual HP edits).
+- Configurable critical-hit disadvantage (`2d20kl`), brutal-hit overflow threshold & modifier, and automatic sanity triggers for lost limbs or critical wounds.
+- Creates Active Effects with native `dnd5e` conditions, durations, exhaustion, body-zone limb damage/loss, bleeding, and scars on healing.
+- Spell-aware healing prompt (*Cure Wounds*, *Lesser/Greater Restoration*, *Heal*, *Regenerate*, plus custom `[Spell: id]` overrides).
 
-## Personalizar
-- Las tablas son RollTables normales (carpeta «Heridas y Cordura»). Duplica, edita o crea las tuyas y elígelas en Configuración → Wounds & Sanity MGK → Elegir tablas.
-- Marcadores en el texto de cada resultado: `[Cura: Leve|Media|Grave|Crítica|Permanente]`, `[Estados: cegado, envenenado]`, `[Miembro: 1d8]`, `[Cicatriz: 1d10]`, `[Cicatriz horrible: 1d4|segura]`, `[Tabla: injury.fire 2d6]`, `[Hechizo: calm-emotions]`, `[Agotamiento: 1]`, `[Enfermedad]`, `[Duración: 1d4 horas]`.
-- Pérdida y recuperación de cordura se cambian en la configuración del módulo.
+### Sanity
+- Embedded sheet panel showing Sanity (0–100), editable max, sanity level, wounds, mind traits (phobias, manias, episodes), and known horrors.
+- GM Sanity Event dialog (token controls or sheet button): configurable save ability, 5 event levels (Minor–Extreme), fixed fail/success loss, and automatic advantage for known horrors.
+- Crossing configurable thresholds (default `80/60/40/20`) grants phobias/manias; single-hit loss ≥ threshold triggers temporary madness; lowest threshold triggers indefinite madness and lowers max sanity.
+- Recovery options: Long Rest, Relief, Milestone, Therapy, and *Greater Restoration*.
 
-API: `game.modules.get('wounds-sanity-mgk').api` (`applyInjury`, `sanityEvent`, `changeSanity`, `recover`, `eventDialog`, `createDefaultTables`).
+### Full Customization UI
+Open **Configure Settings → Wounds & Sanity MGK → Configure Wounds, Sanity & Tables** (or the sliders button in Token Controls):
+- **Wounds tab**: enable/disable, target scope, manual prompt, crit disadvantage, brutal overflow % & modifier, injury-to-sanity triggers.
+- **Sanity tab**: enable/disable, save ability, editable Loss table, Recovery amounts, thresholds, episode/indefinite/known-horror rules.
+- **Tables tab**: map any RollTable per slot, open Foundry's native RollTable sheet, or generate/reset default tables in **English** or **Español**.
+- **Table Editor tab**: visually edit table formulas and every row's range, title, description, cure tier, conditions, limb/scar risks, exhaustion, disease, duration, sub-table redirects, and extra cure spells without memorizing tag syntax.
+- **Export / Import JSON** and **Reset Defaults** for rules.
 
-Inspired by tabulanil' sanity for 5e (MIT) and Call of Cthulhu 7e. MIT License.
+### Tag Markers (EN & ES supported)
+`[Cure: Minor|Moderate|Serious|Critical|Permanent]`, `[Statuses: blinded, poisoned]`, `[Limb: 1d8]`, `[Scar: 1d10]`, `[Horrible scar: 1d4|always]`, `[Table: injury.fire 2d6]`, `[Spell: calm-emotions]`, `[Exhaustion: 1]`, `[Disease]`, `[Duration: 1d4 hours]` (Spanish equivalents such as `[Cura: Grave]`, `[Estados: ...]`, `[Miembro: 1d8]` also work).
+
+### Module API
+`game.modules.get('wounds-sanity-mgk').api`: `applyInjury`, `sanityEvent`, `changeSanity`, `recover`, `cureEffect`, `eventDialog`, `manualInjuryDialog`, `createDefaultTables`, `drawResult`, `getSan`, `getRules`, `spellCure`, `openConfig`.
+
+---
+
+## Español (Resumen)
+
+Módulo bilingüe (inglés principal y español) para D&D 5e en Foundry VTT v14 con heridas duraderas al caer a 0 PG, sistema de cordura (0–100) con fobias, manías y episodios de locura, y una interfaz completa de configuración (**Heridas**, **Cordura**, **Tablas** y **Editor de Tablas**) para ajustar reglas, regenerar tablas por defecto en inglés o español y editar cada fila visualmente.
+
+Inspired by tabulanil's sanity for 5e (MIT) and Call of Cthulhu 7e. MIT License.

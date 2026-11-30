@@ -1,0 +1,274 @@
+<div class="wsm-config">
+  <nav class="wsm-tabs" role="tablist">
+    {{#each tabs}}
+    <button type="button" role="tab" class="wsm-tab {{#if active}}active{{/if}}" data-action="switchTab" data-tab="{{id}}">
+      <i class="{{icon}}"></i> {{label}}
+    </button>
+    {{/each}}
+  </nav>
+
+  <div class="wsm-body">
+    <section class="wsm-pane {{#if isWounds}}active{{/if}}" data-pane="wounds">
+      <div class="form-group">
+        <label>{{localize "WSM.UI.woundsEnabled"}}</label>
+        <input type="checkbox" name="rules.woundsEnabled" {{#if rules.woundsEnabled}}checked{{/if}}>
+        <p class="hint">{{localize "WSM.UI.woundsEnabledHint"}}</p>
+      </div>
+
+      <div class="form-group">
+        <label>{{localize "WSM.UI.injuryTargets"}}</label>
+        <select name="rules.injuryTargets">
+          {{#each targetOptions}}
+          <option value="{{value}}" {{#if selected}}selected{{/if}}>{{label}}</option>
+          {{/each}}
+        </select>
+      </div>
+
+      <div class="form-group">
+        <label>{{localize "WSM.UI.manualPrompt"}}</label>
+        <input type="checkbox" name="rules.manualPrompt" {{#if rules.manualPrompt}}checked{{/if}}>
+        <p class="hint">{{localize "WSM.UI.manualPromptHint"}}</p>
+      </div>
+
+      <div class="form-group">
+        <label>{{localize "WSM.UI.critDisadvantage"}}</label>
+        <input type="checkbox" name="rules.critDisadvantage" {{#if rules.critDisadvantage}}checked{{/if}}>
+        <p class="hint">{{localize "WSM.UI.critDisadvantageHint"}}</p>
+      </div>
+
+      <div class="wsm-grid-2">
+        <div class="form-group">
+          <label>{{localize "WSM.UI.brutalThreshold"}}</label>
+          <input type="number" name="rules.brutalThresholdPct" value="{{rules.brutalThresholdPct}}" min="0" max="500">
+          <p class="hint">{{localize "WSM.UI.brutalThresholdHint"}}</p>
+        </div>
+        <div class="form-group">
+          <label>{{localize "WSM.UI.brutalMod"}}</label>
+          <input type="number" name="rules.brutalMod" value="{{rules.brutalMod}}" min="-20" max="20">
+          <p class="hint">{{localize "WSM.UI.brutalModHint"}}</p>
+        </div>
+      </div>
+
+      <div class="wsm-grid-2">
+        <div class="form-group">
+          <label>{{localize "WSM.UI.limbSanityLevel"}}</label>
+          <select name="rules.limbSanityLevel">
+            {{#each limbSanityOptions}}
+            <option value="{{value}}" {{#if selected}}selected{{/if}}>{{label}}</option>
+            {{/each}}
+          </select>
+        </div>
+        <div class="form-group">
+          <label>{{localize "WSM.UI.critSanityLevel"}}</label>
+          <select name="rules.critSanityLevel">
+            {{#each critSanityOptions}}
+            <option value="{{value}}" {{#if selected}}selected{{/if}}>{{label}}</option>
+            {{/each}}
+          </select>
+        </div>
+      </div>
+    </section>
+
+    <section class="wsm-pane {{#if isSanity}}active{{/if}}" data-pane="sanity">
+      <div class="form-group">
+        <label>{{localize "WSM.UI.sanityEnabled"}}</label>
+        <input type="checkbox" name="rules.sanityEnabled" {{#if rules.sanityEnabled}}checked{{/if}}>
+        <p class="hint">{{localize "WSM.UI.sanityEnabledHint"}}</p>
+      </div>
+
+      <div class="form-group">
+        <label>{{localize "WSM.UI.saveAbility"}}</label>
+        <select name="rules.saveAbility">
+          {{#each abilityOptions}}
+          <option value="{{value}}" {{#if selected}}selected{{/if}}>{{label}}</option>
+          {{/each}}
+        </select>
+      </div>
+
+      <h4>{{localize "WSM.UI.lossHeading"}}</h4>
+      <table class="wsm-loss-table">
+        <thead>
+          <tr>
+            <th>{{localize "WSM.UI.colLevel"}}</th>
+            <th>{{localize "WSM.UI.colFail"}}</th>
+            <th>{{localize "WSM.UI.colSuccess"}}</th>
+            <th>{{localize "WSM.UI.colDC"}}</th>
+          </tr>
+        </thead>
+        <tbody>
+          {{#each lossRows}}
+          <tr>
+            <td>{{label}}</td>
+            <td><input type="number" name="rules.loss.{{index}}.fail" value="{{fail}}" min="0" max="100"></td>
+            <td><input type="number" name="rules.loss.{{index}}.ok" value="{{ok}}" min="0" max="100"></td>
+            <td><input type="number" name="rules.loss.{{index}}.dc" value="{{dc}}" min="1" max="40"></td>
+          </tr>
+          {{/each}}
+        </tbody>
+      </table>
+
+      <h4>{{localize "WSM.UI.recoveryHeading"}}</h4>
+      <div class="wsm-grid-5">
+        <label>{{localize "WSM.UI.recRest"}}<input type="number" name="rules.recovery.rest" value="{{rules.recovery.rest}}" min="0" max="100"></label>
+        <label>{{localize "WSM.UI.recRelief"}}<input type="number" name="rules.recovery.relief" value="{{rules.recovery.relief}}" min="0" max="100"></label>
+        <label>{{localize "WSM.UI.recMilestone"}}<input type="number" name="rules.recovery.milestone" value="{{rules.recovery.milestone}}" min="0" max="100"></label>
+        <label>{{localize "WSM.UI.recTherapy"}}<input type="number" name="rules.recovery.therapy" value="{{rules.recovery.therapy}}" min="0" max="100"></label>
+        <label>{{localize "WSM.UI.recGreater"}}<input type="number" name="rules.recovery.greater" value="{{rules.recovery.greater}}" min="0" max="100"></label>
+      </div>
+
+      <h4>{{localize "WSM.UI.thresholdsHeading"}}</h4>
+      <div class="form-group">
+        <label>{{localize "WSM.UI.thresholds"}}</label>
+        <input type="text" name="rules.thresholdsText" value="{{thresholdsText}}">
+        <p class="hint">{{localize "WSM.UI.thresholdsHint"}}</p>
+      </div>
+
+      <div class="wsm-grid-2">
+        <div class="form-group">
+          <label>{{localize "WSM.UI.episodeLoss"}}</label>
+          <input type="number" name="rules.episodeLoss" value="{{rules.episodeLoss}}" min="1" max="100">
+        </div>
+        <div class="form-group">
+          <label>{{localize "WSM.UI.indefinitePenalty"}}</label>
+          <input type="number" name="rules.indefiniteMaxPenalty" value="{{rules.indefiniteMaxPenalty}}" min="0" max="50">
+        </div>
+        <div class="form-group">
+          <label>{{localize "WSM.UI.knownAfter"}}</label>
+          <input type="number" name="rules.knownAfter" value="{{rules.knownAfter}}" min="1" max="50">
+        </div>
+        <div class="form-group">
+          <label>{{localize "WSM.UI.limitThreshold"}}</label>
+          <input type="number" name="rules.limitThreshold" value="{{rules.limitThreshold}}" min="0" max="99">
+        </div>
+      </div>
+
+      <div class="form-group">
+        <label>{{localize "WSM.UI.knownMaxLevel"}}</label>
+        <select name="rules.knownMaxLevel">
+          {{#each knownMaxOptions}}
+          <option value="{{value}}" {{#if selected}}selected{{/if}}>{{label}}</option>
+          {{/each}}
+        </select>
+      </div>
+    </section>
+
+    <section class="wsm-pane {{#if isTables}}active{{/if}}" data-pane="tables">
+      <p class="hint">{{localize "WSM.UI.tablesHint"}}</p>
+
+      <div class="wsm-recreate-bar">
+        <label>{{localize "WSM.UI.defaultLang"}}</label>
+        <select name="defaultLang" data-wsm-lang>
+          <option value="en" {{#if isLangEn}}selected{{/if}}>English</option>
+          <option value="es" {{#if isLangEs}}selected{{/if}}>Español</option>
+        </select>
+        <button type="button" data-action="recreate">
+          <i class="fa-solid fa-rotate"></i> {{localize "WSM.UI.recreate"}}
+        </button>
+      </div>
+
+      <div class="wsm-table-list">
+        {{#each tableRows}}
+        <div class="wsm-table-row">
+          <label>{{label}}</label>
+          <select name="t.{{key}}">
+            <option value="">—</option>
+            {{#each options}}
+            <option value="{{uuid}}" {{#if sel}}selected{{/if}}>{{name}}</option>
+            {{/each}}
+          </select>
+          <button type="button" class="wsm-icon-btn" data-action="editTable" data-key="{{key}}" data-tooltip="{{localize "WSM.UI.editTable"}}">
+            <i class="fa-solid fa-pen-to-square"></i>
+          </button>
+          <button type="button" class="wsm-icon-btn" data-action="openSheet" data-key="{{key}}" data-tooltip="{{localize "WSM.UI.openSheet"}}">
+            <i class="fa-solid fa-up-right-from-square"></i>
+          </button>
+        </div>
+        {{/each}}
+      </div>
+    </section>
+
+    <section class="wsm-pane {{#if isEditor}}active{{/if}}" data-pane="editor">
+      <div class="wsm-editor-bar">
+        <label>{{localize "WSM.UI.editorSelect"}}</label>
+        <select data-wsm-editor-select>
+          <option value="">—</option>
+          {{#each allTables}}
+          <option value="{{uuid}}" {{#if selected}}selected{{/if}}>{{name}}</option>
+          {{/each}}
+        </select>
+      </div>
+
+      {{#if editor}}
+      <div class="wsm-grid-2 wsm-editor-meta">
+        <div class="form-group">
+          <label>{{localize "WSM.UI.tableName"}}</label>
+          <input type="text" data-ed-meta="name" value="{{editor.name}}">
+        </div>
+        <div class="form-group">
+          <label>{{localize "WSM.UI.tableFormula"}}</label>
+          <input type="text" data-ed-meta="formula" value="{{editor.formula}}" placeholder="1d20">
+        </div>
+      </div>
+
+      <div class="wsm-editor-rows">
+        {{#each editor.rows}}
+        <div class="wsm-ed-row" data-row-index="{{index}}">
+          <div class="wsm-ed-head">
+            <span class="wsm-ed-range">
+              <input type="number" data-ed="lo" value="{{lo}}" aria-label="min">
+              <span>–</span>
+              <input type="number" data-ed="hi" value="{{hi}}" aria-label="max">
+            </span>
+            <input type="text" class="wsm-ed-title" data-ed="name" value="{{name}}" placeholder="{{localize "WSM.UI.rowName"}}">
+            <button type="button" class="wsm-icon-btn" data-action="deleteRow" data-index="{{index}}" data-tooltip="{{localize "WSM.UI.deleteRow"}}">
+              <i class="fa-solid fa-trash"></i>
+            </button>
+          </div>
+          <textarea class="wsm-ed-desc" data-ed="text" rows="2" placeholder="{{localize "WSM.UI.rowDesc"}}">{{text}}</textarea>
+          <details class="wsm-ed-tags" {{#if hasTags}}open{{/if}}>
+            <summary>{{localize "WSM.UI.rowTagsToggle"}}</summary>
+            <div class="wsm-ed-tag-grid">
+              <label>{{localize "WSM.UI.rowCure"}}
+                <select data-ed="cure">
+                  {{#each cureOptions}}
+                  <option value="{{value}}" {{#if selected}}selected{{/if}}>{{label}}</option>
+                  {{/each}}
+                </select>
+              </label>
+              <label>{{localize "WSM.UI.rowLimb"}}<input type="text" data-ed="limb" value="{{limb}}" placeholder="1d8 / always"></label>
+              <label>{{localize "WSM.UI.rowScar"}}<input type="text" data-ed="scar" value="{{scar}}" placeholder="1d10 / always"></label>
+              <label>{{localize "WSM.UI.rowHorrible"}}<input type="text" data-ed="horrible" value="{{horrible}}" placeholder="1d4 / always"></label>
+              <label>{{localize "WSM.UI.rowExhaustion"}}<input type="number" data-ed="exhaustion" value="{{exhaustion}}" min="0" max="6"></label>
+              <label>{{localize "WSM.UI.rowDuration"}}<input type="text" data-ed="duration" value="{{duration}}" placeholder="2d6 rounds"></label>
+              <label>{{localize "WSM.UI.rowSubtable"}}<input type="text" data-ed="subtable" value="{{subtable}}" placeholder="injury.fire 2d6"></label>
+              <label>{{localize "WSM.UI.rowSpells"}}<input type="text" data-ed="spells" value="{{spells}}" placeholder="calm-emotions"></label>
+              <label class="wsm-ed-check"><input type="checkbox" data-ed="disease" {{#if disease}}checked{{/if}}> {{localize "WSM.UI.rowDisease"}}</label>
+            </div>
+            <div class="wsm-ed-statuses">
+              <span class="wsm-ed-st-label">{{localize "WSM.UI.rowStatuses"}}:</span>
+              {{#each statusOptions}}
+              <label class="wsm-chip"><input type="checkbox" data-ed-status="{{id}}" {{#if checked}}checked{{/if}}> {{label}}</label>
+              {{/each}}
+            </div>
+          </details>
+        </div>
+        {{/each}}
+      </div>
+
+      <div class="wsm-editor-actions">
+        <button type="button" data-action="addRow"><i class="fa-solid fa-plus"></i> {{localize "WSM.UI.addRow"}}</button>
+        <button type="button" class="wsm-primary" data-action="saveTable"><i class="fa-solid fa-floppy-disk"></i> {{localize "WSM.UI.saveTable"}}</button>
+      </div>
+      {{else}}
+      <p class="hint">{{localize "WSM.TableNotFound"}}</p>
+      {{/if}}
+    </section>
+  </div>
+
+  <footer class="form-footer wsm-footer">
+    <button type="button" data-action="resetDefaults"><i class="fa-solid fa-rotate-left"></i> {{localize "WSM.UI.resetDefaults"}}</button>
+    <button type="button" data-action="exportConfig"><i class="fa-solid fa-download"></i> {{localize "WSM.UI.exportJson"}}</button>
+    <button type="button" data-action="importConfig"><i class="fa-solid fa-upload"></i> {{localize "WSM.UI.importJson"}}</button>
+    <button type="submit" class="wsm-primary"><i class="fa-solid fa-save"></i> {{localize "WSM.Save"}}</button>
+  </footer>
+</div>
