@@ -289,7 +289,12 @@ export function createConfigAppClass({ ID, TABLE_KEYS, t, getRules, getLang, get
         this.draftRules = next;
         if (inputEl) inputEl.value = safeUrl;
       }
-      window.open(safeUrl, '_blank', 'noopener,noreferrer');
+      const target = new URL(safeUrl);
+      if (game.world?.id && !target.searchParams.has('world')) {
+        target.searchParams.set('world', game.world.id);
+        if (game.world.title) target.searchParams.set('name', game.world.title);
+      }
+      window.open(target.href, '_blank', 'noopener,noreferrer');
     }
 
     static #onEditTable(ev, target) {
