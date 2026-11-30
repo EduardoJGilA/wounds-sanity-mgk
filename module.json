@@ -2,7 +2,7 @@
   "id": "wounds-sanity-mgk",
   "title": "Wounds & Sanity MGK",
   "description": "Lingering injuries by damage type when dropping to 0 HP, and a CoC-style sanity score (0-100) with phobias, manias and madness episodes for D&D 5e. All tables are editable RollTables.",
-  "version": "1.0.1",
+  "version": "1.0.2",
   "authors": [
     {
       "name": "MGK"
